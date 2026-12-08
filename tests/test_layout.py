@@ -15,7 +15,9 @@ class LayoutTests(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         terminal = Terminal(Path(scratch.name))
         self.addCleanup(terminal.close)
-        terminal.wait_for(lambda rows: shows(rows, "alpha-note.md") and "logos" in rows[-1])
+        rows = terminal.wait_for(lambda rows: shows(rows, "alpha-note.md") and "logos" in rows[-1])
+        self.assertTrue(shows(rows, "/dev"))
+        self.assertFalse(shows(rows, "Open a file"))
         self.assertIn(b";48;2;19;19;23m", terminal.output)  # Electron rail
         self.assertIn(b";48;2;39;47;52m", terminal.output)  # Everforest Files toolbar
         terminal.finish()

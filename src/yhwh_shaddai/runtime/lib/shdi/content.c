@@ -1943,29 +1943,14 @@ static void render_media(struct shdi_content *content, void *context, shdi_conte
     }
 }
 
-static const struct welcome_button {
-    const char *label, *command;
-} welcome_buttons[] = {
-    {"Talk to YHWH", "eternal"},
-    {"Open a file  Ctrl+O", "open-file"},
-    {"New file  Ctrl+N", "new-file"}
-};
+static const char welcome_device[] = "/dev";
 
-static bool welcome_button_pos(const struct shdi_content *content, int index, int *row, int *col)
+static bool welcome_device_pos(const struct shdi_content *content, int *row, int *col)
 {
     int width = content->width;
-    int block = limit(width - 4, 1, 53);
-    int x = (width - block) / 2;
-    int y = limit(content->height / 3 - 2, 0, content->height) + 6;
-    if (width < 53) {
-        y += index;
-    } else {
-        for (int i = 0; i < index; ++i)
-            x += (int)strlen(welcome_buttons[i].label) + 3;
-    }
-    *row = y;
-    *col = x;
-    return y < content->height;
+    *row = limit(content->height / 3 - 2, 0, content->height) + 6;
+    *col = (width - limit(width - 4, 1, 53)) / 2;
+    return *row < content->height;
 }
 
 const char *shdi_content_command_at(const struct shdi_content *content, int row, int col)
@@ -1980,12 +1965,10 @@ const char *shdi_content_command_at(const struct shdi_content *content, int row,
     }
     if (content->view != SHDI_CONTENT_WELCOME)
         return NULL;
-    for (int i = 0; i < (int)(sizeof welcome_buttons / sizeof welcome_buttons[0]); ++i) {
-        int y, x;
-        if (welcome_button_pos(content, i, &y, &x) && row == y && col >= x &&
-            col < x + (int)strlen(welcome_buttons[i].label))
-            return welcome_buttons[i].command;
-    }
+    int y, x;
+    if (welcome_device_pos(content, &y, &x) && row == y && col >= x &&
+        col < x + (int)sizeof welcome_device - 1)
+        return "eternal";
     return NULL;
 }
 
@@ -2057,16 +2040,13 @@ static void render_welcome(struct shdi_content *content, void *context, shdi_con
         edition ? use(edition->welcome, edition->lines) : NULL;
     if (intro)
         body_wrap(context, draw, y + 4, x, block, limit(height - y - 4, 0, 2), 0, intro);
-    for (int i = 0; i < (int)(sizeof welcome_buttons / sizeof welcome_buttons[0]); ++i) {
-        int row, col;
-        if (welcome_button_pos(content, i, &row, &col))
-            draw(context, row, col, welcome_buttons[i].label,
-                 i == 0 ? SHDI_CONTENT_SELECTED : SHDI_CONTENT_ACCENT);
-    }
+    int row, col;
+    if (welcome_device_pos(content, &row, &col))
+        draw(context, row, col, welcome_device, SHDI_CONTENT_SELECTED);
     const char *body = genesis || !strcmp(content->mode, "yue") ?
         use(content->welcome_body, "Ah! There you are.\n\nHey Abe, can I stay with you for a bit?") :
         edition && edition->welcome ? edition->lines : NULL;
-    int body_y = y + (width < 53 ? 10 : 8);
+    int body_y = y + 8;
     if (body && body_y < height)
         body_wrap(context, draw, body_y, x, block, height - body_y, 0, body);
 }
