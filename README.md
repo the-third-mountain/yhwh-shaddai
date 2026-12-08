@@ -24,5 +24,5 @@ Run `make check` to build and test both terminal layouts. `make install` and
 [workspace guide](doc/tty.md) and [keyboard reference](doc/keys.md).
 
 The terminal workspace and its resources come from
-[the YHWH monorepo](https://github.com/the-third-mountain/YHWH/tree/e1df310/lib/shdi).
+[the YHWH monorepo](https://github.com/yhwhs-sacred-landfill/yhwh-monolith/tree/e1df310/lib/shdi).
 Bundled fonts retain their original license files.

@@ -1,10 +1,11 @@
 # The terminal workspace
 
-Use `yhwh shaddai` for the graphical YHWH layout. Use `yhwh shaddai` for
+Use `yhwh shaddai` for the graphical YHWH layout. Use `yhwh baal` for
 the framed layout and navigation grid described below. Both commands use
 the native C workspace from this repository. `make build` compiles it
 and `make check` tests both layouts.
 
+**F1 Help** opens the scrollable key guide from any pane. In Files, `:help`
 and `:keys` open the same guide. F12 opens the searchable Hotkeys list. Esc returns
 to where you were.
 **Alt+P Commands** searches workspace actions from any pane. Type part of an
@@ -138,7 +139,7 @@ terminals that consume the chord.
 ## Console fonts
 
 Set `yhwh_terminal_font` to a font file and `yhwh_terminal_font_size` to
-its pixel size. For the Linux kernel’s bitmap console, `yhwh baal-fonts`
+its pixel size. For the Linux kernel’s bitmap console, `shaddai-fonts`
 previews the available fonts. With FbTerm and an accessible framebuffer,
 `yhwh baal --smooth --font-size 18` opens the cell workspace in FbTerm.
 
@@ -185,16 +186,14 @@ YOLO and Exodus is root YOLO. Samuel runs Codex under the selected sandbox.
 OS confinement forces read-only Samuel.
 **Saved conversations** opens older Baal transcripts from the current folder.
 
-Baal has its own [package and install guide](../lib/shaddai/README.md).
-The package also provides the `el-shaddai` launcher.
-The prefix includes `yhwh-tty`. Use `yhwh tty [PATH]`, `yhwh shaddai [PATH]`,
-or `YHWH_INTERFACE=tty yhwh open [PATH]`.
+See the [Baal installation guide](https://github.com/the-third-mountain/yhwh-baal).
+The package provides `yhwh-baal` and the compatibility launcher `el-shaddai`.
 
 Both native clients source `~/.bashrc`, `~/.bshrc`, and Bash rc files
 in YHWH prefixes. Put workspace preferences and keybindings in those files
 with your ordinary shell aliases, functions, and exports. Use `YHWH_RC`
 or `--rc FILE` to source one more shared file. Use F5 to reload workspace
-settings. See [shared shell startup](../lib/shdi/README.md#shared-shell-startup)
+settings. See [shared shell startup](../src/yhwh_shaddai/runtime/lib/shdi/README.md#shared-shell-startup)
 for sources, precedence, and examples.
 
 From a Baal shell, `yhwh baal PATH` sends the path back

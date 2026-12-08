@@ -111,7 +111,7 @@ you can enter in a text editor.
 # yhwh-key ctrl/shift/b off
 ```
 
-Electron, Binnamon, and `shdi` also read a Bash array from the same
+El, Benammon, Shaddai, and Baal also read a Bash array from the same
 `~/.bshrc` file. Put one quoted binding per line. Literal rows work when
 an interface reads the file directly, and the same array is available to
 shell functions after sourcing the file.
