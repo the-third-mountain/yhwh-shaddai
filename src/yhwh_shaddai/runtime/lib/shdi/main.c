@@ -218,7 +218,7 @@ static Tab *tab_new(App *app, const char *cwd)
     if (tab->terminal && shdi_config_bool(&tab->config, "shell_first", false)) {
         tab->focus = tab->recent[0] = TERMINAL;
         tab->recent[2] = DOCUMENT;
-    } else if (tab->files) {
+    } else if (app->shaddai && tab->files) {
         tab->focus = tab->recent[0] = FILES;
         tab->recent[1] = DOCUMENT;
     }
@@ -1257,7 +1257,7 @@ static bool run_action(App *app, const char *id)
         "q / Esc      Close the player");
     else if (equal(id, "help") || equal(id, "higher-help")) {
         if (app->shaddai && equal(id, "help")) {
-            message(app, "Baal Help",
+            message(app, "Shaddai Help",
                 "Files · Editor · Terminal\n"
                 "F6 / Shift+F6   Move focus between panes\n"
                 "F3 / F4         Toggle Files or Terminal\n"
@@ -1270,7 +1270,7 @@ static bool run_action(App *app, const char *id)
                 "Editor          i inserts, Esc returns to Vim Normal mode\n"
                 "Terminal        Alt+[ and Alt+] switch shell tabs\n"
                 "Ctrl+T / Ctrl+W Open or close workspace tabs\n\n"
-                "F10 / Ctrl+Q    Quit Baal");
+                "F10 / Ctrl+Q    Quit Shaddai");
             return true;
         }
         static const Action items[] = {{"shortcut-guide", "Keyboard shortcuts"}, {"places", "Places"},
@@ -2006,6 +2006,14 @@ static void keyboard(App *app, const Input *input)
         else shell_input(program, input);
         return;
     }
+    if (tab->focus == DOCUMENT && tab->files && tab->expanded == NO_PANE && !tab->document.text &&
+        (view == SHDI_CONTENT_WELCOME || view == SHDI_CONTENT_NONE) && !binding &&
+        (equal(input->combo, "down") || equal(input->combo, "up") ||
+         equal(input->combo, "pageup") || equal(input->combo, "pagedown"))) {
+        focus(app, FILES);
+        file_input(app, input, NULL);
+        return;
+    }
     if (tab->focus == DOCUMENT && !overridden && view == SHDI_CONTENT_NONE && tab->document.text) {
         if (vim_input(app, input)) return;
         if (tab->editor_keys == EDIT_NANO && equal(input->combo, "ctrl/o")) { editor_input(app, input); return; }
@@ -2621,7 +2629,7 @@ static int start_fbterm(App *app, int pixels, const char *path)
     char size[32];
     snprintf(size, sizeof size, "--font-size=%d", pixels ? pixels : 16);
     const char *launcher = getenv("YHWH_TERMINAL_LAUNCHER");
-    if (!launcher || !*launcher) launcher = app->shaddai ? "yhwh-baal" : "yhwh-shaddai";
+    if (!launcher || !*launcher) launcher = app->shaddai ? "yhwh-shaddai" : "yhwh-shdi";
     char *argv[] = {"fbterm", "--font-names=monospace", size, "--", (char *)launcher, "--text", "--", (char *)path, NULL};
     execvp(argv[0], argv);
     fprintf(stderr, "fbterm: %s\n", strerror(errno));
@@ -2631,8 +2639,8 @@ static int start_fbterm(App *app, int pixels, const char *path)
 int main(int argc, char **argv)
 {
     if (!setlocale(LC_CTYPE, "") || MB_CUR_MAX < 2) setlocale(LC_CTYPE, "C.UTF-8");
-    bool shaddai = argc > 1 && equal(argv[1], "--client=baal");
-    const char *name = shaddai ? "yhwh-baal" : "yhwh-shaddai";
+    bool shaddai = argc > 1 && (equal(argv[1], "--client=shaddai") || equal(argv[1], "--client=baal"));
+    const char *name = shaddai ? "yhwh-shaddai" : "yhwh-shdi";
     int first = argc > 1 && !strncmp(argv[1], "--client=", 9) ? 2 : 1;
     if (first + 2 < argc && equal(argv[first], "console") && equal(argv[first + 1], "--"))
         return launch_console(name, argv + first + 2) ? 0 : 1;

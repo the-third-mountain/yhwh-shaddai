@@ -11,8 +11,9 @@ requires-python = ">=3.11"
 
 [project.scripts]
 yhwh-shaddai = "yhwh_shaddai:main"
+yhwh-shdi = "yhwh_shaddai:shdi"
 shaddai = "yhwh_shaddai:main"
-shdi = "yhwh_shaddai:main"
+shdi = "yhwh_shaddai:shdi"
 
 [tool.setuptools]
 include-package-data = false
@@ -23,4 +24,4 @@ package-dir = {"" = "src"}
 yhwh_shaddai = ["runtime/**/*"]
 
 [tool.setuptools.data-files]
-"share/man/man1" = ["share/man/man1/yhwh-shaddai.1"]
+"share/man/man1" = ["share/man/man1/yhwh-shaddai.1", "share/man/man1/yhwh-shdi.1"]

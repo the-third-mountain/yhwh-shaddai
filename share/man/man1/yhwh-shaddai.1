@@ -1,15 +1,19 @@
 .TH YHWH-SHADDAI 1
 .SH NAME
-yhwh-shaddai \- Shaddai, the terminal workspace
+yhwh-shaddai, yhwh-shdi \- the YHWH terminal workspace
 .SH SYNOPSIS
 .B yhwh shaddai
+.RI [ --text | --drm ] " [path]"
+.br
+.B yhwh shdi
 .RI [ --text | --drm ] " [path]"
 .br
 .B yhwh shaddai play
 .BI -- " file ..."
 .SH DESCRIPTION
-Open the YHWH files, editor, and shell layout in a terminal or on a numbered
-Linux console. The workspace uses DRM/KMS graphics when available. Use
+Shaddai opens the framed Files, Editor, and Terminal layout. Shdi presents
+the graphical YHWH layout with the Wadi el-Hol backdrop. Both use DRM/KMS
+graphics when available on a numbered Linux console. Use
 .B --text
 to open the character-cell workspace. Press F1 for help and F10 to quit.
 .PP
@@ -23,5 +27,4 @@ or pass
 .B --rc FILE
 to source an additional shared Bash startup file.
 .SH SEE ALSO
-.BR yhwh (1),
-.BR yhwh-baal (1)
+.BR yhwh (1)

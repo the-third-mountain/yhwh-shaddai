@@ -1,13 +1,13 @@
-# Shaddai and Baal
+# Shdi and Shaddai
 
-`yhwh shaddai` keeps the graphical YHWH layout, including the Wadi el-Hol backdrop
-in Genesis. `yhwh baal` keeps its science-fiction frame and navigation grid.
+`yhwh shdi` keeps the graphical YHWH layout, including the Wadi el-Hol backdrop
+in Genesis. `yhwh shaddai` keeps its science-fiction frame and navigation grid.
 Both commands use the same C file browser, editor, shell PTYs, and media
 workspace. Use **F1** for Help, **F5** to reload settings, and **F10** to quit.
 
 ```sh
+yhwh shdi ~/Documents
 yhwh shaddai ~/Documents
-yhwh baal ~/Documents
 make check
 ```
 
@@ -55,4 +55,4 @@ Assign `yhwh_terminal_font` to a font file or `yhwh_mouse=false` to disable
 mouse events. Set `yhwh_keys_directory=etc/keys` in your rc if you already
 keep executable bindings in prefix key directories. See the
 [keyboard reference](https://github.com/the-third-mountain/yhwh-shaddai/blob/master/doc/keys.md) for bindings
-and [Baal’s guide](https://github.com/the-third-mountain/yhwh-shaddai/blob/master/doc/tty.md) for workspace controls.
+and [workspace guide](https://github.com/the-third-mountain/yhwh-shaddai/blob/master/doc/tty.md) for workspace controls.

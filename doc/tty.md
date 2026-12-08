@@ -1,6 +1,6 @@
 # The terminal workspace
 
-Use `yhwh shaddai` for the graphical YHWH layout. Use `yhwh baal` for
+Use `yhwh shdi` for the graphical YHWH layout. Use `yhwh shaddai` for
 the framed layout and navigation grid described below. Both commands use
 the native C workspace from this repository. `make build` compiles it
 and `make check` tests both layouts.
@@ -10,11 +10,12 @@ and `:keys` open the same guide. F12 opens the searchable Hotkeys list. Esc retu
 to where you were.
 **Alt+P Commands** searches workspace actions from any pane. Type part of an
 action's name, choose with the arrow keys, and press Enter. **Ctrl+,** opens
-Settings. **F10**, **Ctrl+Q**, or **Quit** in the header exits Baal. In
+Settings. **F10**, **Ctrl+Q**, or **Quit** in the header exits Shaddai. In
 Files, `q` and `:quit` also work.
 
-- **Files.** Starting in a directory focuses Files when it is visible, with
-  `shell_first` taking precedence. Use the arrow keys or `h/j/k/l` to browse, Enter to open a file or
+- **Files.** Shaddai starts with Files focused when visible. Shdi starts at the
+  welcome pane and routes Up, Down, and paging keys to Files. The
+  `shell_first` setting takes precedence in both layouts. Use the arrow keys or `h/j/k/l` to browse, Enter to open a file or
   enter a directory, Space to unfold a folder, and `/` to filter the listing.
   Choose **Files: Icon view** or **Files: List view** from Commands. Ctrl+A selects visible
   files and folders. Enter opens a multiple selection in separate tabs.
@@ -27,7 +28,7 @@ Files, `q` and `:quit` also work.
   Alt+H/J/K/L moves between panes. F6 and Shift+F6 cycle visible panes.
   Ctrl+Alt+1/2/3 opens Editor, Files, or Terminal. Plain Tab completes
   commands and paths in the shell.
-- **Tabs and editing.** Workspace tabs sit just below the Baal header,
+- **Tabs and editing.** Workspace tabs sit just below the Shaddai header,
   above Files and the main pane, even when a pane is maximized. Ctrl+1–9 and
   Alt+1–9 select them from left to right. Click **+** to open a tab and **×**
   to close the tab beside it. Middle-click also closes a tab. Drag a tab to the
@@ -55,7 +56,7 @@ The file manager stays on the left and the terminal docks under the editor.
 The expanded file manager shows a Ranger-style listing with a file preview and
 a Places column when the terminal is wide enough. Use Alt+Shift+H/J/K/L to
 move an open divider. The `yhwh_panel_resize_pixels` assignment specifies the step in pixels,
-which Baal rounds to cells. The outer terminal supplies the actual key
+which Shaddai rounds to cells. The outer terminal supplies the actual key
 sequences. Ctrl+number requires distinct modified key sequences, such as
 CSI-u or modifyOtherKeys. The project's NixOS console keymap sends CSI-u for
 Ctrl+Shift+B, E, and F. With other Linux console keymaps, F3 and F4 toggle the
@@ -83,16 +84,16 @@ playlist opens in the main pane. Use `j`/`k` or the arrow keys and Enter to
 play a track. Online songs require mpv and yt-dlp. **Astounding** is bundled
 and plays offline through mpv.
 
-Choose **Video** in Baal's header for playback help. Enter on a local video
+Choose **Video** in Shaddai's header for playback help. Enter on a local video
 or image to open it, or enter `:play "first clip.mp4" second.mkv` in Files. From
-a shell, put `yhwh baal` on `PATH` and pass as many paths as you want.
+a shell, put `yhwh shaddai` on `PATH` and pass as many paths as you want.
 
 ```sh
-yhwh baal play -- first.mp4 second.mkv
-find . -name '*.mp4' -print0 | xargs -0 -r yhwh baal play --
+yhwh shaddai play -- first.mp4 second.mkv
+find . -name '*.mp4' -print0 | xargs -0 -r yhwh shaddai play --
 ```
 
-In a Baal shell, another `yhwh baal play` command appends files while the
+In a Shaddai shell, another `yhwh shaddai play` command appends files while the
 player is open. Video uses `mpv` and `ffmpeg`. Linux consoles use DRM pixels when available
 with terminal colors as a fallback.
 
@@ -104,7 +105,7 @@ arrows. Ctrl+Up/Down adjusts volume. Set custom shortcuts in the `yhwh_keys` arr
 
 ## Graphical console
 
-From an active Linux virtual console, `yhwh baal` draws the workspace directly
+From an active Linux virtual console, `yhwh shaddai` draws the workspace directly
 through DRM/KMS at the display's current resolution, with antialiased text
 and a smooth cursor. Files, editing, shell tabs, mouse input, and the usual
 shortcuts work in this mode. The cursor moves in pixels and clicks use its
@@ -124,10 +125,10 @@ lacks the FreeType development files.
 
 ## Screen recording
 
-Press **Ctrl+Shift+Alt+R** to record the whole Baal workspace and its
+Press **Ctrl+Shift+Alt+R** to record the whole Shaddai workspace and its
 embedded programs. A red dot appears at the lower left while recording.
 Press the shortcut again to save the MP4 in the XDG Videos directory or
-`~/Videos`. Baal also saves when it exits or hands the console to a
+`~/Videos`. Shaddai also saves when it exits or hands the console to a
 foreground program. Text mode records a rendering of the character grid.
 Recording uses FFmpeg with PulseAudio or PipeWire's PulseAudio-compatible
 server and captures the default audio output.
@@ -142,7 +143,7 @@ terminals that consume the chord.
 Set `yhwh_terminal_font` to a font file and `yhwh_terminal_font_size` to
 its pixel size. For the Linux kernel’s bitmap console, `shaddai-fonts`
 previews the available fonts. With FbTerm and an accessible framebuffer,
-`yhwh baal --smooth --font-size 18` opens the cell workspace in FbTerm.
+`yhwh shaddai --smooth --font-size 18` opens the cell workspace in FbTerm.
 
 ## Directories and configuration
 
@@ -164,7 +165,7 @@ real `bin`, `lib`, `etc`, `etc/profile`, and `~/.bashrc`, or prints
 `PATH`. Set `yhwh_terminal=true` and `yhwh_shell_first=true` in an rc file to
 land directly in the shell.
 
-A normal launch uses your current directory. Use `yhwh baal --launcher` for
+A normal launch uses your current directory. Use `yhwh shaddai --launcher` for
 launcher shortcuts. It opens `yhwh_default_directory` from your shell rc,
 which defaults to your home directory.
 
@@ -185,10 +186,9 @@ Alt+Enter maximizes the pane and Alt+W closes the session.
 The defaults are Codex, YOLO mode, and Maximum. Genesis is regular-user
 YOLO and Exodus is root YOLO. Samuel runs Codex under the selected sandbox.
 OS confinement forces read-only Samuel.
-**Saved conversations** opens older Baal transcripts from the current folder.
+**Saved conversations** opens older Shaddai transcripts from the current folder.
 
-See the [Baal installation guide](https://github.com/the-third-mountain/yhwh-baal).
-The package provides `yhwh-baal` and the compatibility launcher `el-shaddai`.
+The package provides `yhwh-shdi` and `yhwh-shaddai`.
 
 Both native clients source `~/.bashrc`, `~/.bshrc`, and Bash rc files
 in YHWH prefixes. Put workspace preferences and keybindings in those files
@@ -197,7 +197,7 @@ or `--rc FILE` to source one more shared file. Use F5 to reload workspace
 settings. See [shared shell startup](../src/yhwh_shaddai/runtime/lib/shdi/README.md#shared-shell-startup)
 for sources, precedence, and examples.
 
-From a Baal shell, `yhwh baal PATH` sends the path back
+From a Shaddai shell, `yhwh shaddai PATH` sends the path back
 to the current tab through `YHWH_TTY_SOCKET`. With YHWH available, `yhwh open PATH`
 uses the same route.
 

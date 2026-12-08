@@ -13,8 +13,9 @@ import unicodedata
 import unittest
 
 
-LAUNCHER = Path(__file__).resolve().parents[1] / "bin" / "yhwh-shaddai"
-SHADDAI = Path(__file__).with_name("baal-launcher")
+BIN = Path(__file__).resolve().parents[1] / "bin"
+LAUNCHER = BIN / "yhwh-shdi"
+SHADDAI = BIN / "yhwh-shaddai"
 ROWS, COLUMNS = 32, 112
 CSI = re.compile(r"\x1b\[([0-?]*)([ -/]*)([@-~])")
 
@@ -66,6 +67,7 @@ class Terminal:
             os.execve(launcher, [launcher], {
                 **os.environ,
                 "HOME": str(home),
+                "PATH": str(BIN) + os.pathsep + os.environ.get("PATH", ""),
                 "TERM": "xterm-256color",
                 "LC_ALL": "C.UTF-8",
                 "XDG_CONFIG_HOME": str(home / ".config"),
@@ -199,7 +201,7 @@ class WorkspaceKeys(unittest.TestCase):
 
     def test_shaddai_vim_and_pane_program_share_shell_config(self):
         terminal = self.launch("yhwh_shell=bash\nmarker() { printf 'native pane result\\n'; }\n", SHADDAI)
-        terminal.wait_for(lambda rows: "Baal" in rows[0])
+        terminal.wait_for(lambda rows: "Shaddai" in rows[0])
         terminal.send(b"\x1bx")
         terminal.wait_for(lambda rows: shows(rows, "Run a shell command"))
         terminal.send(b"marker\r")

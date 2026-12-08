@@ -1,14 +1,14 @@
-# Shaddai · שדי
+# Shdi and Shaddai · שדי
 
-Shaddai uses the graphical YHWH layout in a terminal, with Files, a built-in
-editor, shell tabs, and an Inbox. It keeps the Wadi el-Hol backdrop in Genesis.
-The optional [Baal](https://github.com/the-third-mountain/yhwh-baal)
-interface uses the same runtime with the framed layout and navigation grid.
+Shdi brings the graphical YHWH layout into the terminal, including the Wadi
+el-Hol backdrop in Genesis. Shaddai uses a framed layout with a navigation grid.
+Both share Files, the editor, shell tabs, and the Inbox.
 
 ```sh
 pip install yhwh-shaddai
-yhwh-shaddai --help
-yhwh-shaddai --snapshot 112x32
+yhwh-shdi --help
+yhwh-shdi --snapshot 112x32
+yhwh shdi ~/Documents
 yhwh shaddai ~/Documents
 ```
 

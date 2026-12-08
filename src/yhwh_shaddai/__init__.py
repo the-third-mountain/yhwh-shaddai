@@ -68,10 +68,12 @@ def run(client: str, args: list[str] | None = None) -> int:
     """Run the named layout using the same installed native workspace."""
     if args is None:
         args = sys.argv[1:]
+    if client == "baal":
+        client = "shaddai"
     name = f"yhwh-{client}"
     description = {
-        "shaddai": "Shaddai, the terminal workspace",
-        "baal": "Baal, the framed terminal workspace",
+        "shdi": "Shdi, the graphical terminal workspace",
+        "shaddai": "Shaddai, the framed terminal workspace",
     }[client]
     if args in (["--help"], ["-h"]):
         print(f"{name} — {description}\n\n"
@@ -110,3 +112,7 @@ def run(client: str, args: list[str] | None = None) -> int:
 
 def main() -> int:
     return run("shaddai")
+
+
+def shdi() -> int:
+    return run("shdi")

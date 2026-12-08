@@ -1,9 +1,0 @@
-#!/usr/bin/env python3
-"""Run the second layout without requiring its separately packaged command."""
-from pathlib import Path
-import sys
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from yhwh_shaddai import run
-
-raise SystemExit(run("baal"))

@@ -24,7 +24,7 @@ class LayoutTests(unittest.TestCase):
         with TemporaryDirectory(prefix="shaddai-palette-test.") as directory:
             terminal = Terminal(Path(directory), "yhwh_theme=dark\n", launcher=SHADDAI)
             self.addCleanup(terminal.close)
-            rows = terminal.wait_for(lambda rows: "Baal" in rows[0] and "Quit" in rows[0]
+            rows = terminal.wait_for(lambda rows: "Shaddai" in rows[0] and "Quit" in rows[0]
                                      and "Untitled" in rows[1] and shows(rows, "alpha-note.md")
                                      and shows(rows[3:-1], "┼"))
             self.assertIn(b";48;2;20;45;61m", terminal.output)  # Instrument-panel bar
@@ -36,7 +36,7 @@ class LayoutTests(unittest.TestCase):
         with TemporaryDirectory(prefix="shaddai-files-test.") as directory:
             terminal = Terminal(Path(directory), launcher=SHADDAI)
             self.addCleanup(terminal.close)
-            rows = terminal.wait_for(lambda rows: "Baal" in rows[0] and "↗" in rows[2]
+            rows = terminal.wait_for(lambda rows: "Shaddai" in rows[0] and "↗" in rows[2]
                                      and shows(rows, "alpha-note.md"))
             column = rows[2].index("↗") + 1
             terminal.send(f"\x1b[<0;{column};3M\x1b[<0;{column};3m".encode())

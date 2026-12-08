@@ -367,7 +367,7 @@ static void shaddai_title(App *app)
     Ink plain = ink(p->muted, p->panel, 0), dim = ink(p->faint, p->panel, 0);
     Ink heading = ink(p->accent, p->panel, INK_BOLD), selected = ink(p->text, p->selected, INK_BOLD);
     screen_fill(&app->view, (Rect){0, 0, cols, 1}, plain);
-    int x = from_left(app, 0, cols, 0, "Baal", heading, "about");
+    int x = from_left(app, 0, cols, 0, "Shaddai", heading, "about");
     int edge = cols;
     if (cols >= 56)
         edge = from_right(app, cols, 40, 0, app->developer ? "[x] ιχ" : "[ ] χρ", plain, "developer-mode");
