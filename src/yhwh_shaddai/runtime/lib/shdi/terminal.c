@@ -810,6 +810,8 @@ static void child_shell(const ShdiTerminal *terminal, const char *shell, const c
     char path[PATH_MAX];
     if (*startup && path_join(path, sizeof(path), runtime, "lib/yhwh/session")) {
         setenv("YHWH_SHELL_LIB", path, 1);
+        if (path_join(path, sizeof(path), runtime, "etc/shell/home-rc"))
+            setenv("YHWH_HOME_RC", path, 1);
         if (terminal->navigation[0]) setenv("YHWH_NAVIGATION_FILE", terminal->navigation, 1);
         if (!strcmp(name, "bash")) {
             if (path_join(path, sizeof(path), runtime, "lib/bash/completions/yhwh.bash"))

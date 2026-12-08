@@ -11,6 +11,34 @@ ROOT = SOURCE.parents[1]
 
 
 class ConfigurationTests(unittest.TestCase):
+    def test_canonical_rc_is_sourceable_and_has_scoped_settings(self):
+        with TemporaryDirectory(prefix="yhwh-canonical-rc.") as directory:
+            home = Path(directory) / "home"
+            work = Path(directory) / "work"
+            work.mkdir()
+            destination = home / ".global/etc/rc"
+            destination.parent.mkdir(parents=True)
+            destination.write_text(
+                "flavor=dark\n"
+                "export yhwh_theme=\"$flavor\"\n"
+                "key=f8\nyhwh_keys=(\"$key toggle-files\")\n"
+                ": <<'YHWH_SCOPED_SETTINGS'\n/\n    sidebar_width=220\n"
+                "$HOME/../work\n    sidebar_width=340\nYHWH_SCOPED_SETTINGS\n",
+                encoding="utf-8",
+            )
+            (home / ".rc").symlink_to(destination)
+            env = {name: value for name, value in os.environ.items() if not name.startswith("yhwh_")}
+            env.update(HOME=str(home), YHWH_SYSTEM_CONFIG=str(home / "system"),
+                       YHWH_CONFIG_HOME=str(home / "config"), YHWH_USER_PREFIX=str(home / ".global"),
+                       YHWH_NO_SHELL_RC="0", YHWH_CONFIG_ONLY="1", YHWH_RUNTIME_ROOT=str(ROOT))
+            command = ('source "$1"; printf "%s\\n" "$yhwh_theme" "$yhwh_sidebar_width" '
+                       '"${yhwh_keys[0]}" "$PWD"')
+            script = ROOT / "etc/shell/workspace-rc"
+            completed = subprocess.run(["bash", "--noprofile", "--norc", "-c", command, "rc", script],
+                                       cwd=work, env=env, text=True, capture_output=True,
+                                       check=True, timeout=8)
+            self.assertEqual(completed.stdout.splitlines(), ["dark", "340", "f8 toggle-files", str(work)])
+
     def test_shell_computes_shared_settings_and_bindings(self):
         with TemporaryDirectory(prefix="yhwh-config.") as directory:
             base = Path(directory)
