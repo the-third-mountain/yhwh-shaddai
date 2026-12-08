@@ -353,6 +353,40 @@ static void set_graphics(Style *style, const int params[], const char separator[
     }
 }
 
+int32_t shdi_ls_color(const char *settings, const char *kind)
+{
+    if (!settings || !kind) return SHDI_TERMINAL_DEFAULT_COLOR;
+    size_t length = strlen(kind);
+    for (const char *item = settings; *item; ) {
+        const char *end = item;
+        while (*end && *end != ':') {
+            if (*end == '\\' && end[1]) ++end;
+            ++end;
+        }
+        if ((size_t)(end - item) > length && !strncmp(item, kind, length) && item[length] == '=') {
+            int codes[32], count = 0;
+            char separators[32] = {0};
+            const char *entry = item + length + 1;
+            while (entry < end && count < (int)(sizeof codes / sizeof *codes)) {
+                if (*entry < '0' || *entry > '9') return SHDI_TERMINAL_DEFAULT_COLOR;
+                int code = 0;
+                const char *read = entry;
+                while (read < end && *read >= '0' && *read <= '9' && read - entry < 3)
+                    code = code * 10 + (*read++ - '0');
+                if (read < end && *read != ';') return SHDI_TERMINAL_DEFAULT_COLOR;
+                codes[count++] = code;
+                entry = read < end ? read + 1 : read;
+            }
+            if (entry != end) return SHDI_TERMINAL_DEFAULT_COLOR;
+            Style style = normal_style;
+            set_graphics(&style, codes, separators, count);
+            return style.fg;
+        }
+        item = end + (*end == ':');
+    }
+    return SHDI_TERMINAL_DEFAULT_COLOR;
+}
+
 static void erase_screen(ShdiTerminal *terminal, int type)
 {
     Screen *screen = terminal->screen;

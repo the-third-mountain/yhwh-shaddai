@@ -10,7 +10,8 @@ and `:keys` open the same guide. F12 opens the searchable Hotkeys list. Esc retu
 to where you were.
 **Alt+P Commands** searches workspace actions from any pane. Type part of an
 action's name, choose with the arrow keys, and press Enter. **Ctrl+,** opens
-Settings. **F10**, **Ctrl+Q**, or **Quit** in the header exits Shaddai. In
+**/etc**, which uses the shell's `LS_COLORS` for directories and files.
+**F10**, **Ctrl+Q**, or **Quit** in the header exits Shaddai. In
 Files, `q` and `:quit` also work.
 
 In an empty document pane, start typing to open **sh**, or use Ctrl+/. The
@@ -28,6 +29,11 @@ and separate PTY. F4 still opens **/dev/tty**.
   welcome pane and routes Up, Down, and paging keys to Files. The
   `shell_first` setting takes precedence in both layouts. Use the arrow keys or `h/j/k/l` to browse, Enter to open a file or
   enter a directory, Space to unfold a folder, and `/` to filter the listing.
+  F2 renames the selected row in place. The basename is selected so you
+  can type a name and keep the existing extension. Use Esc to cancel.
+  Browsing previews text and still images in the main pane. Ctrl+L clears
+  a preview back to **sh**. Set `yhwh_workspace_previews=false` in `~/.rc`
+  to open these files explicitly with Enter or double-click.
   Use Ctrl+Z/Ctrl+Y or the arrows beside **/lib** to undo and redo directory
   navigation across tabs. `-` returns to this tab's previous directory.
   Choose **Files: Icon view** or **Files: List view** from Commands. Ctrl+A selects visible
@@ -74,8 +80,8 @@ sequences. Ctrl+number requires distinct modified key sequences, such as
 CSI-u or modifyOtherKeys. The project's NixOS console keymap sends CSI-u for
 Ctrl+Shift+B, E, and F. With other Linux console keymaps, F3 and F4 toggle the
 individual panes and Alt+P opens the command palette for the focus area toggle.
-A mouse click opens a file or unfolds and selects a directory. A second click
-on the same directory or Enter enters it. Ctrl-click toggles a selection,
+A mouse click previews a file or selects and unfolds a directory. Double-click or Enter
+opens the file or enters the directory. Ctrl-click toggles a selection,
 Shift-click selects a range, and right-click opens the row menu. The editor
 and shell support drag selection. A numbered console uses the host's GPM
 service. A PTY uses the outer terminal's mouse protocol. Set `yhwh_mouse=false`

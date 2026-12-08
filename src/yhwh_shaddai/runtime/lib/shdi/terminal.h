@@ -59,5 +59,6 @@ bool shdi_terminal_mouse(const ShdiTerminal *terminal);
 
 const char *shdi_terminal_cwd(const ShdiTerminal *terminal);
 bool shdi_terminal_chdir(ShdiTerminal *terminal, const char *directory);
+int32_t shdi_ls_color(const char *settings, const char *kind);
 
 #endif

@@ -2686,24 +2686,26 @@ static void render_viewer(struct shdi_content *content, void *context, shdi_cont
     struct viewer *viewer = &content->viewer;
     if (height < 3)
         return;
+    bool pdf = content->view == SHDI_CONTENT_PDF;
+    int top = pdf ? 1 : 0, image_height = height - top - 1;
     if (viewer->image) {
         int source_w = viewer->rotation % 2 ? viewer->height : viewer->width;
         int source_h = viewer->rotation % 2 ? viewer->width : viewer->height;
         int area_w = width;
         int area_h = width * source_h / (2 * source_w);
-        if (area_h > height - 2) {
-            area_h = height - 2;
+        if (area_h > image_height) {
+            area_h = image_height;
             area_w = area_h * 2 * source_w / source_h;
         }
         area_w = limit(area_w * viewer->zoom / 100, 1, width * 4);
         area_h = limit(area_h * viewer->zoom / 100, 1, height * 4);
         int max_x = area_w > width ? (area_w - width) / 2 : 0;
-        int max_y = area_h > height - 2 ? (area_h - height + 2) / 2 : 0;
+        int max_y = area_h > image_height ? (area_h - image_height) / 2 : 0;
         viewer->pan_x = limit(viewer->pan_x, -max_x, max_x);
         viewer->pan_y = limit(viewer->pan_y, -max_y, max_y);
         int origin_x = (width - area_w) / 2 - viewer->pan_x;
-        int origin_y = (height - area_h) / 2 - viewer->pan_y;
-        for (int y = 1; y < height - 1; ++y)
+        int origin_y = top + (image_height - area_h) / 2 - viewer->pan_y;
+        for (int y = top; y < height - 1; ++y)
             for (int x = 0; x < width; ++x) {
                 if (x < origin_x || x >= origin_x + area_w || y < origin_y || y >= origin_y + area_h)
                     continue;
@@ -2726,7 +2728,7 @@ static void render_viewer(struct shdi_content *content, void *context, shdi_cont
     if (width > 30) {
         const char *path = viewer->path ? strrchr(viewer->path, '/') : NULL;
         char title[256];
-        if (path) {
+        if (pdf && path) {
             int avail = width - 20;
             snprintf(title, sizeof title, "%.*s", avail, path + 1);
             draw(context, 0, 4, title, SHDI_CONTENT_TITLE);

@@ -19,7 +19,7 @@
 
 typedef enum { FILES, DOCUMENT, TERMINAL, NO_PANE } Pane;
 typedef enum { SHELL_MODE, INITIAL_MODE, ETERNAL_MODE } TerminalMode;
-typedef enum { CLOSED, PALETTE, HOTKEYS, SETTINGS, CHOICE, PROMPT, CONFIRM, MESSAGE } Overlay;
+typedef enum { CLOSED, PALETTE, HOTKEYS, SETTINGS, CHOICE, PROMPT, CONFIRM, MESSAGE, RENAME } Overlay;
 typedef enum { EDIT_PLAIN, EDIT_VIM, EDIT_EMACS, EDIT_NANO } EditorKeys;
 typedef enum { VIM_NORMAL, VIM_INSERT, VIM_VISUAL } VimMode;
 
@@ -46,9 +46,11 @@ typedef struct {
     VimMode vim;
     DocumentView editable_view;
     Pane focus, expanded, recent[3];
-    bool files, terminal, zoomed, restore_files, restore_terminal, songs;
+    bool files, terminal, zoomed, restore_files, restore_terminal, songs, workspace_preview;
     int files_width, terminal_height, last_click;
-    char *preview_path, *preview_text;
+    int64_t last_click_at;
+    char *preview_path, *preview_text, *preview_image;
+    size_t preview_scroll;
     char *shell_sync, *previous_directory;
     int64_t sync_until;
     int64_t autosave_at;
@@ -99,6 +101,7 @@ typedef struct {
     size_t choice_count, dialog_at, dialog_scroll;
     char entry[4096], payload[4096], notice[256];
     size_t entry_at;
+    bool rename_selected;
     Strings completions;
     size_t completion_at, completion_start;
     int64_t notice_until;
@@ -128,5 +131,7 @@ const Action *filtered_choice(const App *, size_t);
 const struct ShdiBinding *filtered_binding(const App *, size_t);
 void app_layout(App *);
 void app_draw(App *);
+int file_columns(const App *);
+int file_row_height(const App *);
 
 #endif

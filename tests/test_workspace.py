@@ -196,6 +196,43 @@ class WorkspaceKeys(unittest.TestCase):
         self.assertTrue(shows(rows, "third-marker.txt"))
         terminal.finish()
 
+    def test_files_rename_in_place_keeps_extension_and_protects_existing_file(self):
+        terminal = self.launch()
+        source = terminal.workspace / "alpha-note.md"
+        taken = terminal.workspace / "taken.md"
+        taken.write_text("already here\n")
+        terminal.send(b"\x1b[B\x1bOQtaken\r")  # Down, F2, replace the basename.
+        terminal.wait_for(lambda rows: shows(rows, "Could not rename"))
+        self.assertEqual(taken.read_text(), "already here\n")
+        self.assertTrue(source.is_file())
+        terminal.send(b"\x1b\x1bOQrenamed\r")
+        terminal.wait_for(lambda rows: shows(rows, "renamed.md"))
+        self.assertFalse(source.exists())
+        self.assertEqual((terminal.workspace / "renamed.md").read_text(), "# Alpha\n")
+        terminal.finish()
+
+    def test_passive_file_preview_clears_to_the_shell(self):
+        for launcher in (LAUNCHER, SHADDAI):
+            with self.subTest(launcher=launcher.name):
+                terminal = self.launch(launcher=launcher)
+                terminal.send(b"\x1b[B")
+                terminal.wait_for(lambda rows: shows(rows, "# Alpha"))
+                terminal.send(b"\x0c")
+                terminal.wait_for(lambda rows: shows(rows, "$") and not shows(rows, "# Alpha"))
+                terminal.send(b"ls\r\r")
+                terminal.wait_for(lambda rows: shows(rows, "# Alpha") and shows(rows, "Ln 1, Col 1"))
+                terminal.finish()
+
+    def test_etc_uses_shell_directory_and_file_colors(self):
+        terminal = self.launch("export LS_COLORS='di=38;2;12;34;56:fi=38;2;21;43;65'\n")
+        terminal.send(b"\x1b[44;5u")  # Ctrl+, opens /etc.
+        rows = terminal.wait_for(lambda rows: shows(rows, "/etc") and shows(rows, "appearance"))
+        self.assertFalse(shows(rows, "appearance/"))
+        self.assertIn(b";38;2;12;34;56", terminal.output)
+        self.assertIn(b";38;2;21;43;65", terminal.output)
+        terminal.send(b"\x1b")
+        terminal.finish()
+
     def test_resize_focus_and_cycle_terminal(self):
         terminal = self.launch("yhwh_shell=/bin/sh\n")
         terminal.send(b"\x1b[B\r")  # Down selects the file, Enter opens it.

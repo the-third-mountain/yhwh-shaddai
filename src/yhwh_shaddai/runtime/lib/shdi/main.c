@@ -196,6 +196,7 @@ static void tab_close(Tab *tab)
     free(tab->search);
     free(tab->preview_path);
     free(tab->preview_text);
+    free(tab->preview_image);
     strings_clear(&tab->playlist);
     free(tab);
 }
@@ -399,6 +400,17 @@ static void queue_cwd(Tab *tab)
     }
 }
 
+static void stop_file_preview(const App *app, Tab *tab)
+{
+    if (tab->workspace_preview && tab->preview_image) {
+        free(tab->preview_image);
+        tab->preview_image = NULL;
+        shdi_content_open(tab->content, app->shaddai ? SHDI_CONTENT_NONE : SHDI_CONTENT_WELCOME, NULL);
+    }
+    tab->workspace_preview = false;
+    tab->preview_scroll = 0;
+}
+
 static bool go_tab(App *app, Tab *tab, const char *path, bool from_shell, bool record)
 {
     char *before = strdup(tab->browser.cwd);
@@ -408,6 +420,7 @@ static bool go_tab(App *app, Tab *tab, const char *path, bool from_shell, bool r
         return false;
     }
     if (before && !equal(before, tab->browser.cwd)) {
+        stop_file_preview(app, tab);
         free(tab->previous_directory);
         tab->previous_directory = before;
         if (record)
@@ -466,6 +479,32 @@ static enum shdi_content_view media_file(const char *path)
     return SHDI_CONTENT_NONE;
 }
 
+static void preview_file(App *app)
+{
+    Tab *tab = active(app);
+    enum shdi_content_view view = shdi_content_active_view(tab->content);
+    if (tab->document.text || tab->programs[DOCUMENT] || tab->songs ||
+        !shdi_config_bool(&tab->config, "workspace_previews", true) ||
+        (view != SHDI_CONTENT_NONE && view != SHDI_CONTENT_WELCOME && view != SHDI_CONTENT_IMAGE))
+        return;
+    Entry *entry = browser_entry(&tab->browser, tab->browser.selection);
+    if (!entry || entry->directory || entry->selected) { stop_file_preview(app, tab); return; }
+    enum shdi_content_view media = media_file(entry->path);
+    if (media == SHDI_CONTENT_VIDEO || media == SHDI_CONTENT_PDF) { stop_file_preview(app, tab); return; }
+    if (media == SHDI_CONTENT_IMAGE && !equal(entry->path, tab->preview_image)) {
+        char *image = strdup(entry->path);
+        if (!image) return;
+        stop_file_preview(app, tab);
+        if (!shdi_content_open(tab->content, SHDI_CONTENT_IMAGE, image)) { free(image); return; }
+        tab->preview_image = image;
+    } else if (media != SHDI_CONTENT_IMAGE) {
+        if (!tab->workspace_preview && view == SHDI_CONTENT_IMAGE)
+            shdi_content_open(tab->content, app->shaddai ? SHDI_CONTENT_NONE : SHDI_CONTENT_WELCOME, NULL);
+        stop_file_preview(app, tab);
+    }
+    tab->workspace_preview = true;
+}
+
 static void begin_overlay(App *app, Overlay kind, const char *title)
 {
     strings_clear(&app->completions);
@@ -516,6 +555,9 @@ static void open_path(App *app, const char *path, bool create, bool force)
     enum shdi_content_view media = media_file(path);
     if (media != SHDI_CONTENT_NONE) {
         if (shdi_content_open(tab->content, media, path)) {
+            tab->workspace_preview = false;
+            free(tab->preview_image);
+            tab->preview_image = NULL;
             strings_clear(&tab->playlist);
             tab->songs = false;
             if (media == SHDI_CONTENT_VIDEO) {
@@ -540,6 +582,7 @@ static void open_path(App *app, const char *path, bool create, bool force)
         app_notice(app, "%s: %s", path_leaf(path), strerror(errno));
         return;
     }
+    stop_file_preview(app, tab);
     tab->songs = false;
     tab->selection_active = false;
     tab->vim = VIM_NORMAL;
@@ -560,6 +603,9 @@ static bool open_playlist_item(App *app)
         app_notice(app, "%s", shdi_content_status(tab->content));
         return false;
     }
+    tab->workspace_preview = false;
+    free(tab->preview_image);
+    tab->preview_image = NULL;
     tab->songs = false;
     if (view == SHDI_CONTENT_VIDEO) {
         shdi_content_action(app->player, "pause-mode-song");
@@ -1149,6 +1195,7 @@ static bool run_action(App *app, const char *id)
     else if (equal(id, "focus-editor") || equal(id, "focus-document")) {
         if (equal(id, "focus-document")) {
             tab->songs = false;
+            stop_file_preview(app, tab);
             shdi_content_open(tab->content, tab->document.path || app->shaddai ? SHDI_CONTENT_NONE : SHDI_CONTENT_WELCOME, NULL);
         }
         focus(app, DOCUMENT);
@@ -1263,7 +1310,19 @@ static bool run_action(App *app, const char *id)
     else if (equal(id, "files-view-list") || equal(id, "files-view-icons")) { browser->icons = equal(id, "files-view-icons"); focus(app, FILES); }
     else if (equal(id, "files-select-all")) {
         for (size_t i = 0; i < browser->count; i++) browser->entries[i].selected = !equal(browser->entries[i].name, "..");
-    } else if (equal(id, "files-rename") && entry && !equal(entry->name, "..")) prompt(app, "Rename", id, entry->name);
+    } else if (equal(id, "files-rename") && entry && !equal(entry->name, "..")) {
+        if (strlen(entry->path) >= sizeof app->payload) {
+            app_notice(app, "Path is too long to rename in Files");
+            return true;
+        }
+        focus(app, FILES);
+        begin_overlay(app, RENAME, "Rename");
+        snprintf(app->payload, sizeof app->payload, "%s", entry->path);
+        snprintf(app->entry, sizeof app->entry, "%s", entry->name);
+        const char *suffix = entry->directory ? NULL : strrchr(app->entry, '.');
+        app->entry_at = suffix && suffix > app->entry ? (size_t)(suffix - app->entry) : strlen(app->entry);
+        app->rename_selected = true;
+    }
     else if (equal(id, "files-copy") || equal(id, "files-cut")) copy_files(app, equal(id, "files-cut"));
     else if (equal(id, "files-paste")) paste_files(app);
     else if (equal(id, "files-trash") && entry && (!equal(entry->name, "..") || selected_files(browser)))
@@ -1337,11 +1396,12 @@ static bool run_action(App *app, const char *id)
     else if (equal(id, "hotkeys") || equal(id, "shortcut-guide")) begin_overlay(app, HOTKEYS, "Hotkeys");
     else if (equal(id, "settings") || equal(id, "profiles")) {
         static const Action items[] = {
-            {"theme", "Appearance · Toggle light or dark"}, {"choose-view-mode", "Files & editor · Document view"},
-            {"hotkeys", "Hotkeys"}, {"terminal-interface", "Terminal, Initial & Eternal"},
-            {"open-shared-rc", "Shell & installation · Open ~/.rc"}, {"refresh", "Reload configuration and keys"},
+            {"theme", "appearance"}, {"choose-view-mode", "files"},
+            {"hotkeys", "alias"}, {"terminal-interface", "tty"},
+            {"open-shared-rc", "rc"}, {"refresh", "reload"},
         };
-        choices(app, "Settings", items, sizeof items / sizeof items[0]);
+        choices(app, "/etc", items, sizeof items / sizeof items[0]);
+        app->overlay = SETTINGS;
     } else if (equal(id, "theme")) app->light = !app->light;
     else if (equal(id, "choose-view-mode")) {
         static const Action items[] = {{"view-source", "Source"}, {"view-live", "Live Preview"}, {"view-reading", "Reading"}};
@@ -1543,6 +1603,7 @@ static void colon_command(App *app, char *input)
 static void workspace_clear_media(App *app, Tab *tab)
 {
     tab->songs = false;
+    stop_file_preview(app, tab);
     strings_clear(&tab->playlist);
     shdi_content_open(tab->content, tab->document.text || app->shaddai ? SHDI_CONTENT_NONE : SHDI_CONTENT_WELCOME, NULL);
     tab->workspace_shell.open = !tab->document.text;
@@ -1557,7 +1618,7 @@ static void overlay_accept(App *app, size_t index)
     char input[sizeof app->entry], payload[sizeof app->payload];
     memcpy(input, app->entry, sizeof input);
     memcpy(payload, app->payload, sizeof payload);
-    if (overlay == CHOICE || overlay == PALETTE) {
+    if (overlay == CHOICE || overlay == PALETTE || overlay == SETTINGS) {
         const Action *action = filtered_choice(app, index);
         if (!action) return;
         app->overlay = CLOSED;
@@ -1627,23 +1688,6 @@ static void overlay_accept(App *app, size_t index)
     } else if (equal(id, "new-directory")) {
         if (mkdir(path, 0777) == 0) browser_read(&tab->browser);
         else app_notice(app, "Could not create directory: %s", strerror(errno));
-    } else if (equal(id, "files-rename")) {
-        Entry *entry = browser_entry(&tab->browser, tab->browser.selection);
-        if (entry && !equal(entry->name, "..")) {
-            char *directory = path_parent(entry->path);
-            char *target = directory ? path_join(directory, input) : NULL;
-            struct stat status;
-            if (target && !lstat(target, &status)) app_notice(app, "A file with that name already exists");
-            else if (target && errno == ENOENT && rename(entry->path, target) == 0) {
-                if (equal(tab->document.path, entry->path)) {
-                    free(tab->document.path);
-                    tab->document.path = strdup(target);
-                }
-                browser_read(&tab->browser);
-            } else app_notice(app, "Could not rename: %s", strerror(errno));
-            free(directory);
-            free(target);
-        }
     } else if (equal(id, "save-as")) save_document(app, path, false);
     else open_path(app, path, equal(id, "new-file"), false);
     free(path);
@@ -1704,6 +1748,57 @@ static bool edit_field(char *field, size_t capacity, size_t *cursor, const Input
         *cursor += n;
     }
     return true;
+}
+
+static void accept_file_rename(App *app)
+{
+    const char *name = app->entry, *path = app->payload;
+    if (!*name || strchr(name, '/') || equal(name, ".") || equal(name, "..")) {
+        app_notice(app, "Enter a filename without slashes");
+        return;
+    }
+    if (equal(name, path_leaf(path))) { app->overlay = CLOSED; return; }
+    char *directory = path_parent(path);
+    char *target = directory ? path_join(directory, name) : NULL;
+    free(directory);
+    if (!target) return;
+    if (!rename_without_replacing(path, target)) {
+        app_notice(app, "Could not rename: %s", strerror(errno));
+        free(target);
+        return;
+    }
+    for (size_t i = 0; i < app->count; ++i) {
+        Document *document = &app->tabs[i]->document;
+        if (!equal(document->path, path)) continue;
+        char *replacement = strdup(target);
+        if (replacement) {
+            free(document->path);
+            document->path = replacement;
+        }
+    }
+    Browser *browser = &active(app)->browser;
+    browser_read(browser);
+    for (size_t i = 0; i < browser->count; ++i)
+        if (equal(browser->entries[i].path, target)) { browser->selection = i; break; }
+    free(target);
+    app->overlay = CLOSED;
+}
+
+static void file_rename_input(App *app, const Input *input)
+{
+    if (equal(input->name, "escape")) app->overlay = CLOSED;
+    else if (equal(input->name, "enter") && !app->pasting) accept_file_rename(app);
+    else {
+        char text[8];
+        if (app->rename_selected && (input_text(input, text) ||
+                equal(input->name, "backspace") || equal(input->name, "delete"))) {
+            memmove(app->entry, app->entry + app->entry_at, strlen(app->entry + app->entry_at) + 1);
+            app->entry_at = 0;
+            app->rename_selected = false;
+            if (equal(input->name, "backspace") || equal(input->name, "delete")) return;
+        }
+        if (edit_field(app->entry, sizeof app->entry, &app->entry_at, input)) app->rename_selected = false;
+    }
 }
 
 static int compare_completion(const void *left, const void *right)
@@ -2016,7 +2111,7 @@ static void overlay_input(App *app, const Input *input)
         return;
     }
     if (app->overlay != PROMPT) {
-        bool list = app->overlay == CHOICE;
+        bool list = app->overlay == CHOICE || app->overlay == SETTINGS;
         bool up = equal(input->name, "up") || (list && equal(input->combo, "k"));
         bool down = equal(input->name, "down") || (list && equal(input->combo, "j"));
         if (up && app->dialog_at) app->dialog_at--;
@@ -2149,6 +2244,7 @@ static void move_file(App *app, int delta, bool select)
         if (select) browser->entries[browser->selection].selected = true;
     }
     active(app)->last_click = -1;
+    if (!select) preview_file(app);
 }
 
 static bool file_input(App *app, const Input *input, const char *action)
@@ -2160,20 +2256,24 @@ static bool file_input(App *app, const Input *input, const char *action)
     if (equal(input->combo, "alt/left")) run_action(app, "files-back");
     else if (equal(input->combo, "alt/right")) run_action(app, "forward");
     else if (equal(input->combo, "alt/up")) run_action(app, "parent");
-    else if (equal(key, "up") || equal(input->combo, "k") || equal(action, "move-up")) move_file(app, browser->icons ? -2 : -1, shift);
-    else if (equal(key, "down") || equal(input->combo, "j") || equal(action, "move-down")) move_file(app, browser->icons ? 2 : 1, shift);
+    else if (equal(key, "up") || equal(input->combo, "k") || equal(action, "move-up")) move_file(app, -file_columns(app), shift);
+    else if (equal(key, "down") || equal(input->combo, "j") || equal(action, "move-down")) move_file(app, file_columns(app), shift);
     else if (equal(key, "home")) move_file(app, -(int)browser->selection, shift);
     else if (equal(key, "end")) move_file(app, (int)browser->count, shift);
-    else if (equal(key, "pageup")) move_file(app, -app->file_rows.h, shift);
-    else if (equal(key, "pagedown")) move_file(app, app->file_rows.h, shift);
+    else if (equal(key, "pageup") || equal(key, "pagedown")) {
+        int step = bounded(app->file_rows.h / file_row_height(app), 1, 256) * file_columns(app);
+        move_file(app, equal(key, "pageup") ? -step : step, shift);
+    }
     else if (equal(key, "left") || equal(input->combo, "h") || equal(action, "move-left")) {
-        if (entry && entry->expanded) browser_expand(browser, browser->selection, false);
+        if (browser->icons) move_file(app, -1, shift);
+        else if (entry && entry->expanded) browser_expand(browser, browser->selection, false);
         else if (entry && entry->depth) {
             unsigned depth = entry->depth;
             while (browser->selection && browser->entries[browser->selection].depth >= depth) browser->selection--;
         }
     } else if (equal(key, "right") || equal(input->combo, "l") || equal(action, "move-right")) {
-        if (entry && entry->directory) {
+        if (browser->icons) move_file(app, 1, shift);
+        else if (entry && entry->directory) {
             if (!entry->expanded) browser_expand(browser, browser->selection, true);
             else if (browser->selection + 1 < browser->count && browser->entries[browser->selection + 1].depth > entry->depth)
                 browser->selection++;
@@ -2304,10 +2404,12 @@ static void keyboard(App *app, const Input *input)
             if (equal(input->name, "enter")) document_insert(&tab->document, "\n", 1);
             else if (equal(input->name, "tab")) document_insert(&tab->document, "\t", 1);
             else { char text[8]; size_t n = input_text(input, text); if (n) document_insert(&tab->document, text, n); }
-        } else if (app->overlay == PROMPT || app->overlay == PALETTE)
+        } else if (app->overlay == RENAME) file_rename_input(app, input);
+        else if (app->overlay == PROMPT || app->overlay == PALETTE)
             edit_field(app->entry, sizeof app->entry, &app->entry_at, input);
         return;
     }
+    if (app->overlay == RENAME) { file_rename_input(app, input); return; }
     if (app->overlay != CLOSED) { overlay_input(app, input); return; }
     shdi_content_activity(tab->content, NULL);
     struct shdi_content *content = active_content(app);
@@ -2360,7 +2462,7 @@ static void keyboard(App *app, const Input *input)
     bool empty_document = !tab->document.text && (view == SHDI_CONTENT_WELCOME || view == SHDI_CONTENT_NONE);
     bool workspace_enabled = shdi_config_bool(&tab->config, "workspace_shell", true);
     if (workspace_enabled && !overridden && equal(input->combo, "ctrl/l")) {
-        if (view == SHDI_CONTENT_IMAGE) {
+        if (view == SHDI_CONTENT_IMAGE || tab->workspace_preview) {
             workspace_clear_output(app, tab);
             workspace_clear_media(app, tab);
             return;
@@ -2380,9 +2482,21 @@ static void keyboard(App *app, const Input *input)
             return;
         }
     }
-    if (empty_document && tab->focus == DOCUMENT && workspace_enabled &&
+    if (empty_document && !tab->workspace_preview && tab->focus == DOCUMENT && workspace_enabled &&
         (!binding || (tab->workspace_shell.open && equal(input->combo, "tab"))) && workspace_input(app, tab, input))
         return;
+    if (tab->focus == DOCUMENT && tab->workspace_preview && !tab->preview_image && tab->preview_text &&
+        !input->mods && !binding) {
+        int page = bounded(app->main.h, 1, 256);
+        int lines = equal(input->combo, "pageup") ? -page : equal(input->combo, "pagedown") ? page
+                  : equal(input->combo, "up") ? -1 : equal(input->combo, "down") ? 1 : 0;
+        if (lines) {
+            int count = 1;
+            for (const char *p = tab->preview_text; *p; ++p) count += *p == '\n';
+            tab->preview_scroll = (size_t)bounded((int)tab->preview_scroll + lines, 0, count > page ? count - page : 0);
+            return;
+        }
+    }
     if (tab->focus == DOCUMENT && tab->files && tab->expanded == NO_PANE && !tab->document.text &&
         (view == SHDI_CONTENT_WELCOME || view == SHDI_CONTENT_NONE) && !binding &&
         (equal(input->combo, "down") || equal(input->combo, "up") ||
@@ -2539,15 +2653,17 @@ static void file_click(App *app, size_t index, const Input *input)
             char *path = strdup(entry->path);
             if (path && add_tab(app, browser->cwd)) open_path(app, path, false, false);
             free(path);
-        } else if (!entry->directory || tab->last_click == (int)index) {
+        } else if (tab->last_click == (int)index && milliseconds() - tab->last_click_at <= 450) {
             char *path = strdup(entry->path);
             if (path) open_path(app, path, false, false);
             free(path);
             return;
-        } else if (!entry->expanded) browser_expand(browser, index, true);
+        } else if (entry->directory && !entry->expanded) browser_expand(browser, index, true);
     }
     browser->selection = index;
     tab->last_click = (int)index;
+    tab->last_click_at = milliseconds();
+    if (!input->mods && input->button == 0) preview_file(app);
 }
 
 static void mouse(App *app, const Input *input)
@@ -2569,6 +2685,11 @@ static void mouse(App *app, const Input *input)
             app->drag = 0;
             app->drag_tab = app->drag_target = -1;
         }
+        return;
+    }
+    if (app->overlay == RENAME) {
+        if (input->press && !input->motion && (!hit || !equal(hit->action, "@rename-field")))
+            app->overlay = CLOSED;
         return;
     }
     if (app->overlay != CLOSED) {

@@ -630,6 +630,40 @@ static void program_view(App *, Pane);
 
 static bool parent_entry(const Entry *entry) { return strcmp(entry->name, "..") == 0; }
 
+int file_columns(const App *app)
+{
+    return app->tabs[app->current]->browser.icons ? max(1, app->file_rows.w / 15) : 1;
+}
+
+int file_row_height(const App *app)
+{
+    return app->tabs[app->current]->browser.icons ? bound(app->file_rows.h, 1, 3) : 1;
+}
+
+static void file_rename_field(App *app, Rect area)
+{
+    if (area.w < 2) return;
+    Palette *p = &app->colors;
+    Ink edit = ink(p->text, p->bg, 0);
+    screen_fill(&app->view, area, edit);
+    size_t col = document_width(app->entry, app->entry_at);
+    size_t visible = (size_t)max(1, area.w - 1);
+    size_t skip = col > visible ? document_offset(app->entry, app->entry_at, col - visible) : 0;
+    const char *name = app->entry + skip;
+    draw(app, area.x, area.y, area.w, name, edit);
+    if (app->rename_selected) {
+        char selected[sizeof app->entry];
+        size_t bytes = app->entry_at - skip;
+        memcpy(selected, name, bytes);
+        selected[bytes] = '\0';
+        draw(app, area.x, area.y, area.w, selected, ink(p->bg, p->accent, 0));
+    }
+    app->view.cursor = true;
+    app->view.cursor_x = min(right(area) - 1, area.x + (int)document_width(name, app->entry_at - skip));
+    app->view.cursor_y = area.y;
+    hit(app, area, "@rename-field", 0);
+}
+
 static void file_entry(App *app, Rect area, const Entry *entry, size_t index)
 {
     Tab *tab = active(app);
@@ -642,10 +676,15 @@ static void file_entry(App *app, Rect area, const Entry *entry, size_t index)
     Ink symbol = ink(entry->directory && !parent ? p->file_accent : p->file_muted, fill_color, 0);
     screen_fill(&app->view, area, label);
     hit(app, area, "@file", (int)index);
+    bool rename = app->overlay == RENAME && !strcmp(app->payload, entry->path);
     if (browser->icons) {
-        if (area.h > 1)
-            centered(app, (Rect){area.x, area.y, area.w, 1}, parent ? "↑" : entry->directory ? "▣" : "▫", symbol);
-        centered(app, (Rect){area.x, bottom(area) - 1, area.w, 1}, entry->name, label);
+        if (area.h > 1) {
+            Rect icon = {area.x, area.y + area.h - 2, area.w, 1};
+            centered(app, icon, parent ? "↑" : entry->directory ? "▣" : "▫", symbol);
+        }
+        Rect name = {area.x, bottom(area) - 1, area.w, 1};
+        if (rename) file_rename_field(app, name);
+        else centered(app, name, entry->name, label);
     } else {
         int offset = min(area.w / 2, (int)entry->depth * 2);
         for (int index = 1; index < offset; index += 2)
@@ -658,7 +697,9 @@ static void file_entry(App *app, Rect area, const Entry *entry, size_t index)
         } else {
             draw(app, area.x + offset + 1, area.y, 2, parent ? "↑" : "▫", symbol);
         }
-        ellipsis(app, area.x + offset + 4, area.y, area.w - offset - 4, entry->name, label);
+        Rect name = {area.x + offset + 4, area.y, area.w - offset - 4, 1};
+        if (rename) file_rename_field(app, name);
+        else ellipsis(app, name.x, name.y, name.w, entry->name, label);
     }
 }
 
@@ -682,8 +723,8 @@ static void files_view(App *app)
     if (app->shaddai) shaddai_file_toolbar(app);
     else files_view_toolbar(app);
     if (rows.w > 0 && rows.h > 0) {
-        int per_row = browser->icons ? max(1, rows.w / 13) : 1;
-        int row_height = browser->icons && rows.h > 1 ? 2 : 1;
+        int per_row = file_columns(app);
+        int row_height = file_row_height(app);
         int item_width = rows.w / per_row;
         size_t capacity = (size_t)(rows.h / row_height) * (size_t)per_row;
         if (browser->selection < browser->scroll)
@@ -980,6 +1021,27 @@ static void main_view(App *app)
     if (tab->programs[DOCUMENT] && !shdi_content_fullscreen(content)) {
         if (app->shaddai) shaddai_editor_toolbar(app);
         program_view(app, DOCUMENT);
+        return;
+    }
+    if (tab->workspace_preview && !tab->preview_image && !tab->document.text &&
+        (view == SHDI_CONTENT_WELCOME || view == SHDI_CONTENT_NONE)) {
+        const Entry *entry = browser_entry(&tab->browser, tab->browser.selection);
+        cache_file_preview(tab, entry);
+        const char *line = entry && tab->preview_text ? tab->preview_text : "";
+        for (size_t i = 0; i < tab->preview_scroll && *line; ++i) {
+            size_t span = strcspn(line, "\n");
+            line += span + (line[span] == '\n');
+        }
+        Ink text = ink(app->colors.text, app->colors.bg, 0);
+        for (int row = body.y; row < bottom(body) && *line; ++row) {
+            size_t span = strcspn(line, "\n");
+            char buffer[8193];
+            size_t size = span < sizeof buffer - 1 ? span : sizeof buffer - 1;
+            memcpy(buffer, line, size);
+            buffer[size] = '\0';
+            draw(app, body.x + 1, row, body.w - 2, buffer, text);
+            line += span + (line[span] == '\n');
+        }
         return;
     }
     if (tab->workspace_shell.open && !tab->document.text &&
@@ -1456,6 +1518,9 @@ static void message_lines(App *app, Rect area, const char *message)
 static void dialog_results(App *app, Rect area)
 {
     Palette *p = &app->colors;
+    const char *colors = app->overlay == SETTINGS
+        ? shdi_config_value(&active(app)->config, "workspace_ls_colors") : NULL;
+    int32_t directory_color = shdi_ls_color(colors, "di"), file_color = shdi_ls_color(colors, "fi");
     size_t first = app->dialog_scroll;
     if (app->dialog_at < first) first = app->dialog_at;
     if (area.h > 0 && app->dialog_at >= first + (size_t)area.h)
@@ -1469,8 +1534,13 @@ static void dialog_results(App *app, Rect area)
         if (app->overlay == HOTKEYS) binding = filtered_binding(app, index);
         else action = filtered_choice(app, index);
         if (!binding && !action) break;
-        const Ink style = index == app->dialog_at ? ink(p->accent, p->selected, INK_BOLD)
-                                                   : ink(p->text, p->panel, 0);
+        Ink style = index == app->dialog_at ? ink(p->accent, p->selected, INK_BOLD)
+                                             : ink(p->text, p->panel, 0);
+        if (app->overlay == SETTINGS && action) {
+            int32_t color = !strcmp(action->id, "open-shared-rc") || !strcmp(action->id, "refresh")
+                ? file_color : directory_color;
+            if (color >= 0) style.fg = (uint32_t)color;
+        }
         Rect row = {area.x, y, area.w, 1};
         screen_fill(&app->view, row, style);
         if (binding) {
@@ -1487,7 +1557,7 @@ static void dialog_results(App *app, Rect area)
 
 static void overlay(App *app)
 {
-    if (app->overlay == CLOSED || app->view.cols < 8 || app->view.rows < 5) return;
+    if (app->overlay == CLOSED || app->overlay == RENAME || app->view.cols < 8 || app->view.rows < 5) return;
     Palette *p = &app->colors;
     int max_width = app->overlay == HOTKEYS ? 100 : 72;
     int width = min(app->view.cols - 2, max_width);

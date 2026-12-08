@@ -3,12 +3,14 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 char *path_join(const char *dir, const char *name)
 {
@@ -314,4 +316,20 @@ bool browser_expand(Browser *browser, size_t index, bool expanded)
 Entry *browser_entry(Browser *browser, size_t index)
 {
     return index < browser->count ? &browser->entries[index] : NULL;
+}
+
+bool rename_without_replacing(const char *source, const char *target)
+{
+#if defined(__linux__) && defined(RENAME_NOREPLACE)
+    if (renameat2(AT_FDCWD, source, AT_FDCWD, target, RENAME_NOREPLACE) == 0) return true;
+    if (errno != ENOSYS && errno != EINVAL && errno != EOPNOTSUPP) return false;
+#elif defined(__APPLE__) && defined(RENAME_EXCL)
+    return renamex_np(source, target, RENAME_EXCL) == 0;
+#endif
+    if (linkat(AT_FDCWD, source, AT_FDCWD, target, 0) < 0) return false;
+    if (unlink(source) == 0) return true;
+    int error = errno;
+    unlink(target);
+    errno = error;
+    return false;
 }

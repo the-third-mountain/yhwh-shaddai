@@ -46,6 +46,7 @@ bool browser_read(Browser *);
 bool browser_go(Browser *, const char *);
 bool browser_expand(Browser *, size_t, bool);
 Entry *browser_entry(Browser *, size_t);
+bool rename_without_replacing(const char *, const char *);
 void location_history_record(LocationHistory *, unsigned long, char *before, const char *after);
 void location_history_remove_tab(LocationHistory *, unsigned long);
 void location_history_clear(LocationHistory *);
