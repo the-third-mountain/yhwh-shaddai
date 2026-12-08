@@ -976,8 +976,11 @@ static void workspace_shell(App *app, Rect body, struct shdi_content *content)
     Tab *tab = active(app);
     WorkspaceShell *shell = &tab->workspace_shell;
     Palette *p = &app->colors;
-    ContentDraw data = {app, body};
-    shdi_content_render(content, body.w, body.h, &data, workspace_art);
+    if (content) {
+        ContentDraw data = {app, body};
+        shdi_content_render(content, body.w, body.h, &data, workspace_art);
+    }
+    shell->page_rows = body.h - 2;
     int x = body.x + 1, width = max(0, body.w - 2);
     int prompt_row = bottom(body) - 1;
     const char *output = shell->output;
@@ -1003,12 +1006,12 @@ static void workspace_shell(App *app, Rect body, struct shdi_content *content)
     draw(app, x + 2, prompt_row, max(0, width - 2), shell->input + start, ink(p->text, p->bg, 0));
     if (app->workspace_job == tab && width > 25 && screen_width(shell->input + start) < width - 20)
         draw(app, right(body) - 17, prompt_row, 16, "Running · /stop", ink(p->muted, p->bg, 0));
-    if (tab->focus == DOCUMENT && app->overlay == CLOSED) {
+    if (app->overlay == WORKSPACE_PROMPT || (tab->focus == DOCUMENT && app->overlay == CLOSED)) {
         app->view.cursor = true;
         app->view.cursor_x = min(right(body) - 1, x + 2 + (int)document_width(shell->input + start, cursor - start));
         app->view.cursor_y = prompt_row;
     }
-    hit(app, body, "workspace-shell", 0);
+    if (content) hit(app, body, "workspace-shell", 0);
 }
 
 static void main_view(App *app)
@@ -1044,7 +1047,7 @@ static void main_view(App *app)
         }
         return;
     }
-    if (tab->workspace_shell.open && !tab->document.text &&
+    if (app->overlay != WORKSPACE_PROMPT && tab->workspace_shell.open && !tab->document.text &&
         (view == SHDI_CONTENT_WELCOME || view == SHDI_CONTENT_NONE) &&
         shdi_config_bool(&tab->config, "workspace_shell", true)) {
         workspace_shell(app, body, content);
@@ -1336,8 +1339,6 @@ static const char *editor_keys(const Tab *tab)
         case VIM_VISUAL: return "Vim visual";
         }
         return "Vim";
-    case EDIT_EMACS: return "Emacs";
-    case EDIT_NANO: return "Nano";
     case EDIT_PLAIN: return "Plain";
     }
     return "Plain";
@@ -1374,7 +1375,7 @@ static void shaddai_footer(App *app)
     } else {
         size_t row = 0, col = 0;
         if (tab->document.text) document_position(&tab->document, &row, &col);
-        const char *save = tab->editor_keys == EDIT_VIM ? ":w" : tab->editor_keys == EDIT_NANO ? "Ctrl+O" : "Ctrl+S";
+        const char *save = tab->editor_keys == EDIT_VIM ? ":w" : "Ctrl+S";
         snprintf(status, sizeof status, "Ln %zu, Col %zu   %s   │   %s Save", row + 1, col + 1, editor_keys(tab), save);
     }
     if (end - start > screen_width(status) + 9)
@@ -1562,6 +1563,8 @@ static void overlay(App *app)
     int max_width = app->overlay == HOTKEYS ? 100 : 72;
     int width = min(app->view.cols - 2, max_width);
     int height = min(app->view.rows - 2, app->overlay == PROMPT ? 8 : 22);
+    if (app->overlay == WORKSPACE_PROMPT)
+        height = min(height, active(app)->workspace_shell.output[0] ? 16 : 8);
     if (app->overlay == CHOICE || app->overlay == SETTINGS)
         height = min(height, max(7, (int)app->choice_count + 5));
     if (app->overlay == CONFIRM) height = min(height, 10);
@@ -1588,6 +1591,10 @@ static void overlay(App *app)
     button(app, right(panel) - 4, y, 3, "×", ink(p->muted, p->panel, 0), "@dismiss", 0);
     y += 2;
     if (y >= limit) return;
+    if (app->overlay == WORKSPACE_PROMPT) {
+        workspace_shell(app, (Rect){x, y, usable, limit - y}, NULL);
+        return;
+    }
     if (app->overlay == PALETTE || app->overlay == HOTKEYS || app->overlay == PROMPT) {
         dialog_entry(app, (Rect){x, y, usable, 1}, app->overlay != PROMPT);
         y += 2;

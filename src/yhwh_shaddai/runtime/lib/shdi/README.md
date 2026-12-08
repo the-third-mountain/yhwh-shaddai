@@ -49,7 +49,8 @@ yhwh_keys+=(
 )
 ```
 
-`yhwh_editor_mode` accepts `vim`, `plain`, `emacs`, `nano`, and `auto`.
+`yhwh_editor_mode` accepts `vim`, `plain`, and `auto`. Older `emacs` and `nano`
+settings open in Plain, including when `auto` finds either editor in `$EDITOR`.
 Assign `yhwh_terminal_font` to a font file or `yhwh_mouse=false` to disable
 mouse events. Set `yhwh_keys_directory=etc/keys` in your rc if you already
 keep executable bindings in prefix key directories. See the

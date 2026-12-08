@@ -14,10 +14,13 @@ action's name, choose with the arrow keys, and press Enter. **Ctrl+,** opens
 **F10**, **Ctrl+Q**, or **Quit** in the header exits Shaddai. In
 Files, `q` and `:quit` also work.
 
-In an empty document pane, start typing to open **sh**, or use Ctrl+/. The
-workspace shell opens over the welcome artwork. Type `cd` and use Tab to
-complete directories from the current folder and Bash's `CDPATH`. Enter runs
-the command. Plain `ls` takes you to Files. PgUp and PgDn page the output.
+In an empty document pane, start typing to open **sh** over the welcome artwork.
+Ctrl+/ opens **sh** over the current view, and Ctrl+Alt+I does the same in
+terminals that report extended keys. Esc returns to the previous pane after
+an overlay. Type `cd` and use Tab to complete directories from the current
+folder and Bash's `CDPATH`. Enter runs the command. Short Bash aliases from
+your workspace rc work here, for example `alias nd='cd -- "$HOME/Documents"'`.
+Plain `ls` takes you to Files. PgUp and PgDn page the output.
 `clear` or Ctrl+L clears it, and `/stop` stops the current command. Ctrl+L
 clears a still image and asks before leaving a video. An embedded terminal or
 pane program receives its own Ctrl+L.

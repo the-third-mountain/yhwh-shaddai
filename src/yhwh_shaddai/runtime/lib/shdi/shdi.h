@@ -19,13 +19,14 @@
 
 typedef enum { FILES, DOCUMENT, TERMINAL, NO_PANE } Pane;
 typedef enum { SHELL_MODE, INITIAL_MODE, ETERNAL_MODE } TerminalMode;
-typedef enum { CLOSED, PALETTE, HOTKEYS, SETTINGS, CHOICE, PROMPT, CONFIRM, MESSAGE, RENAME } Overlay;
-typedef enum { EDIT_PLAIN, EDIT_VIM, EDIT_EMACS, EDIT_NANO } EditorKeys;
+typedef enum { CLOSED, PALETTE, HOTKEYS, SETTINGS, CHOICE, PROMPT, CONFIRM, MESSAGE, RENAME, WORKSPACE_PROMPT } Overlay;
+typedef enum { EDIT_PLAIN, EDIT_VIM } EditorKeys;
 typedef enum { VIM_NORMAL, VIM_INSERT, VIM_VISUAL } VimMode;
 
 typedef struct {
     bool open;
     size_t cursor, scroll;
+    int page_rows;
     char input[512], output[SHELL_OUTPUT_LIMIT];
 } WorkspaceShell;
 

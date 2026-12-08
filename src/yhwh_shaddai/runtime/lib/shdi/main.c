@@ -146,14 +146,11 @@ static EditorKeys editor_keys(const App *app, const struct ShdiConfig *config)
     const char *mode = shdi_config_value(config, "editor_mode");
     if (equal(mode, "auto")) {
         const char *editor = getenv("EDITOR");
-        if (editor && strstr(editor, "emacs")) return EDIT_EMACS;
-        if (editor && strstr(editor, "nano")) return EDIT_NANO;
+        if (editor && (strstr(editor, "emacs") || strstr(editor, "nano"))) return EDIT_PLAIN;
         return EDIT_VIM;
     }
     if (equal(mode, "vim")) return EDIT_VIM;
-    if (equal(mode, "emacs")) return EDIT_EMACS;
-    if (equal(mode, "nano")) return EDIT_NANO;
-    if (equal(mode, "plain")) return EDIT_PLAIN;
+    if (equal(mode, "plain") || equal(mode, "emacs") || equal(mode, "nano")) return EDIT_PLAIN;
     return app->shaddai ? EDIT_VIM : EDIT_PLAIN;
 }
 
@@ -1386,19 +1383,15 @@ static bool run_action(App *app, const char *id)
             {"edition-3", "Exodus"}, {"edition-4", "曰"}};
         choices(app, "YHWH-ness", items, 5);
     } else if (!strncmp(id, "edition-", 8) && id[8] >= '0' && id[8] <= '4' && !id[9]) edition_set(app, id[8] - '0');
-    else if ((equal(id, "slash-commands") || equal(id, "workspace-shell")) && !tab->document.text &&
-             !tab->programs[DOCUMENT] && shdi_config_bool(&tab->config, "workspace_shell", true) &&
-             (shdi_content_active_view(active_content(app)) == SHDI_CONTENT_WELCOME ||
-              shdi_content_active_view(active_content(app)) == SHDI_CONTENT_NONE)) {
-        focus(app, DOCUMENT);
-        tab->workspace_shell.open = true;
-    } else if (equal(id, "workspace-shell")) {
-        if (!shdi_config_bool(&tab->config, "workspace_shell", true)) return true;
-        if (add_tab(app, browser->cwd)) {
-            focus(app, DOCUMENT);
-            active(app)->workspace_shell.open = true;
-        }
-    } else if (equal(id, "palette") || equal(id, "slash-commands")) begin_overlay(app, PALETTE, "Commands");
+    else if (equal(id, "slash-commands") || equal(id, "workspace-shell")) {
+        if (shdi_config_bool(&tab->config, "workspace_shell", true)) {
+            enum shdi_content_view view = shdi_content_active_view(active_content(app));
+            if (!tab->document.text && !tab->programs[DOCUMENT] && !tab->workspace_preview &&
+                (view == SHDI_CONTENT_WELCOME || view == SHDI_CONTENT_NONE)) focus(app, DOCUMENT);
+            else begin_overlay(app, WORKSPACE_PROMPT, "sh · Workspace shell");
+            tab->workspace_shell.open = true;
+        } else if (equal(id, "slash-commands")) begin_overlay(app, PALETTE, "Commands");
+    } else if (equal(id, "palette")) begin_overlay(app, PALETTE, "Commands");
     else if (equal(id, "hotkeys") || equal(id, "shortcut-guide")) begin_overlay(app, HOTKEYS, "Hotkeys");
     else if (equal(id, "settings") || equal(id, "profiles")) {
         static const Action items[] = {
@@ -2014,7 +2007,7 @@ static bool workspace_input(App *app, Tab *tab, const Input *input)
         workspace_complete(tab);
         return true;
     }
-    int page = bounded(app->main.h - 2, 1, 256);
+    int page = bounded(shell->page_rows, 1, 256);
     int lines = equal(input->combo, "pageup") ? -page : equal(input->combo, "pagedown") ? page :
                 equal(input->combo, "up") ? -1 : equal(input->combo, "down") ? 1 : 0;
     if (shell->open && lines) {
@@ -2202,14 +2195,6 @@ static void editor_input(App *app, const Input *input)
     Document *doc = &tab->document;
     if (!doc->text) return;
     if (tab->editor_keys == EDIT_VIM && tab->vim != VIM_INSERT) return;
-    if (tab->editor_keys == EDIT_NANO && equal(input->combo, "ctrl/o")) { save_document(app, NULL, false); return; }
-    if (tab->editor_keys == EDIT_EMACS) {
-        const char *combo = input->combo;
-        const char *motion = equal(combo, "ctrl/a") ? "home" : equal(combo, "ctrl/e") ? "end" :
-            equal(combo, "ctrl/b") ? "left" : equal(combo, "ctrl/f") ? "right" :
-            equal(combo, "ctrl/p") ? "up" : equal(combo, "ctrl/n") ? "down" : NULL;
-        if (motion) { document_move(doc, motion, 1); return; }
-    }
     if (equal(input->combo, "ctrl/a")) { tab->selection_start = 0; tab->selection_active = true; doc->cursor = doc->length; return; }
     if (equal(input->combo, "ctrl/c")) { copy_editor(app); return; }
     const char *key = input->name;
@@ -2424,9 +2409,19 @@ static void keyboard(App *app, const Input *input)
             if (equal(input->name, "enter")) document_insert(&tab->document, "\n", 1);
             else if (equal(input->name, "tab")) document_insert(&tab->document, "\t", 1);
             else { char text[8]; size_t n = input_text(input, text); if (n) document_insert(&tab->document, text, n); }
+        } else if (app->overlay == WORKSPACE_PROMPT) {
+            WorkspaceShell *shell = &tab->workspace_shell;
+            edit_field(shell->input, sizeof shell->input, &shell->cursor, input);
         } else if (app->overlay == RENAME) file_rename_input(app, input);
         else if (app->overlay == PROMPT || app->overlay == PALETTE)
             edit_field(app->entry, sizeof app->entry, &app->entry_at, input);
+        return;
+    }
+    if (app->overlay == WORKSPACE_PROMPT) {
+        if (equal(input->combo, "ctrl/l")) workspace_clear_output(app, tab);
+        else workspace_input(app, tab, input);
+        if (app->overlay != WORKSPACE_PROMPT) tab->workspace_shell.open = false;
+        else if (!tab->workspace_shell.open) app->overlay = CLOSED;
         return;
     }
     if (app->overlay == RENAME) { file_rename_input(app, input); return; }
@@ -2472,7 +2467,8 @@ static void keyboard(App *app, const Input *input)
         const char *action = binding && !overridden ? binding->action : NULL;
         if (action && (!strncmp(action, "focus-", 6) || !strncmp(action, "toggle-", 7) ||
                        equal(action, "maximize") || equal(action, "palette") || equal(action, "quit") ||
-                       equal(action, "hotkeys") || equal(action, "next-tab") || equal(action, "previous-tab") ||
+                       equal(action, "hotkeys") || equal(action, "slash-commands") || equal(action, "workspace-shell") ||
+                       equal(action, "next-tab") || equal(action, "previous-tab") ||
                        !strncmp(action, "tab-", 4)) && binding_run(app, binding, input)) return;
         if (shdi_terminal_fd(program) < 0 && (equal(input->name, "enter") || equal(input->combo, "q")))
             close_program(tab, tab->focus);
@@ -2525,16 +2521,8 @@ static void keyboard(App *app, const Input *input)
         file_input(app, input, NULL);
         return;
     }
-    if (tab->focus == DOCUMENT && !overridden && view == SHDI_CONTENT_NONE && tab->document.text) {
-        if (vim_input(app, input)) return;
-        if (tab->editor_keys == EDIT_NANO && equal(input->combo, "ctrl/o")) { editor_input(app, input); return; }
-        if (tab->editor_keys == EDIT_EMACS &&
-            (equal(input->combo, "ctrl/a") || equal(input->combo, "ctrl/e") || equal(input->combo, "ctrl/b") ||
-             equal(input->combo, "ctrl/f") || equal(input->combo, "ctrl/p") || equal(input->combo, "ctrl/n"))) {
-            editor_input(app, input);
-            return;
-        }
-    }
+    if (tab->focus == DOCUMENT && !overridden && view == SHDI_CONTENT_NONE &&
+        tab->document.text && vim_input(app, input)) return;
     if (tab->focus == DOCUMENT && !tab->songs && tab->playlist.count &&
         (view == SHDI_CONTENT_IMAGE || view == SHDI_CONTENT_VIDEO) &&
         (equal(input->combo, "n") || equal(input->combo, "p"))) {
@@ -2714,7 +2702,10 @@ static void mouse(App *app, const Input *input)
     }
     if (app->overlay != CLOSED) {
         if (input->press && !input->motion && hit) {
-            if (equal(hit->action, "@dismiss")) app->overlay = CLOSED;
+            if (equal(hit->action, "@dismiss")) {
+                if (app->overlay == WORKSPACE_PROMPT) tab->workspace_shell.open = false;
+                app->overlay = CLOSED;
+            }
             else if (equal(hit->action, "@submit")) overlay_accept(app, app->dialog_at);
             else if (equal(hit->action, "@choice")) overlay_accept(app, (size_t)hit->value);
         }

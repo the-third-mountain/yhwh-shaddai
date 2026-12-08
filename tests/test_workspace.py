@@ -169,6 +169,32 @@ class WorkspaceKeys(unittest.TestCase):
                 terminal.wait_for(lambda rows: shows(rows, "handoff") and shows(rows, "Ln 1, Col 1"))
                 terminal.finish()
 
+    def test_workspace_shell_overlay_keeps_the_open_editor(self):
+        for launcher, shortcut in ((LAUNCHER, b"\x1b[47;5u"), (SHADDAI, b"\x1b[105;7u")):
+            with self.subTest(launcher=launcher.name):
+                terminal = self.launch("yhwh_editor_mode=plain\nalias nd='cd -- dest-folder'\n", launcher)
+                source = terminal.workspace / "alpha-note.md"
+                terminal.send(b"\x1b[B\r")
+                terminal.wait_for(lambda rows: shows(rows, "# Alpha") and shows(rows, "Ln 1, Col 1"))
+                destination = terminal.workspace / "dest-folder"
+                destination.mkdir()
+                (destination / "destination.txt").write_text("destination\n")
+                terminal.send(b"before-")
+                terminal.wait_for(lambda rows: shows(rows, "before-# Alpha"))
+                terminal.send(shortcut)
+                terminal.wait_for(lambda rows: shows(rows, "Workspace shell"))
+                terminal.send(b"cd de\t")
+                terminal.wait_for(lambda rows: shows(rows, "cd dest-folder/"))
+                terminal.send(b"\x0cnd\r")
+                terminal.wait_for(lambda rows: shows(rows, "Workspace shell") and shows(rows, "destinatio"))
+                terminal.send(b"\x1b")
+                terminal.wait_for(lambda rows: not shows(rows, "Workspace shell") and shows(rows, "before-# Alpha")
+                                  and shows(rows, "destination.txt"))
+                terminal.send(b"after-\x13")
+                terminal.wait_for(lambda rows: shows(rows, "Saved alpha-note.md"))
+                self.assertEqual(source.read_text(), "before-after-# Alpha\n")
+                terminal.finish()
+
     def test_workspace_navigation_undo_and_redo_cross_tabs(self):
         terminal = self.launch()
         for folder, filename in (("first", "first-marker.txt"), ("second", "second-marker.txt"),
