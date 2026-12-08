@@ -393,6 +393,7 @@ static void shaddai_title(App *app)
     x = from_left(app, x, edge, 0, "▾", dim, "yhwh-songs");
     app->song_seek = (Rect){0};
     x = from_left(app, x, edge, 0, "Run", plain, "run-command");
+    x = from_left(app, x, edge, 0, "sh", plain, "workspace-shell");
     x = from_left(app, x, edge, 0, "Settings", plain, "settings");
     unsigned unread = shdi_content_unread(active(app)->content);
     char inbox[32] = "Inbox";
@@ -456,8 +457,7 @@ static void tabs(App *app)
 static void ribbon(App *app)
 {
     static const Action items[] = {
-        {"toggle-files", "▤"}, {"open-file", "⌕"}, {"toggle-terminal", "›_"}, {"palette", ":"},
-        {"margins", "≡"}, {"inbox", "✉"}, {"focus-document", "▱"},
+        {"toggle-files", "ls"}, {"open-directory", "cd"}, {"workspace-shell", "sh"}, {"toggle-terminal", "tty"},
     };
     Rect rail = app->rail;
     Tab *tab = active(app);
@@ -469,12 +469,12 @@ static void ribbon(App *app)
     int gap = rail.h >= 20 ? 2 : 1;
     int y = rail.y + (gap == 2 ? 1 : 0);
     for (size_t index = 0; index < sizeof(items) / sizeof(*items) && y < bottom(rail) - 1; ++index, y += gap) {
-        const bool selected = (index == 0 && tab->files) || (index == 2 && tab->terminal)
-            || (index == 5 && shdi_content_active_view(tab->content) == SHDI_CONTENT_INBOX);
+        const bool selected = (index == 0 && tab->files) || (index == 2 && tab->workspace_shell.open) ||
+            (index == 3 && tab->terminal);
         Ink style = selected ? ink(p->accent, p->selected, INK_BOLD) : muted;
         button(app, rail.x, y, rail.w - 1, items[index].label, style, items[index].id, 0);
     }
-    button(app, rail.x, bottom(rail) - 1, rail.w - 1, "☷", muted, "settings", 0);
+    button(app, rail.x, bottom(rail) - 1, rail.w - 1, "etc", muted, "settings", 0);
 }
 
 static void directory_shortcut(App *app, Rect area, const char *symbol, const char *detail,
@@ -969,6 +969,51 @@ static void content_line(void *context, int row, int col, const char *text,
     draw(app, area.x + col, area.y + row, area.w - col, text, color);
 }
 
+static void workspace_art(void *context, int row, int col, const char *text,
+                          enum shdi_content_style style)
+{
+    if (style == SHDI_CONTENT_ART || ((unsigned)style & SHDI_CONTENT_PIXEL))
+        content_line(context, row, col, text, style);
+}
+
+static void workspace_shell(App *app, Rect body, struct shdi_content *content)
+{
+    Tab *tab = active(app);
+    WorkspaceShell *shell = &tab->workspace_shell;
+    Palette *p = &app->colors;
+    ContentDraw data = {app, body};
+    shdi_content_render(content, body.w, body.h, &data, workspace_art);
+    int x = body.x + 1, width = max(0, body.w - 2);
+    int prompt_row = bottom(body) - 1;
+    const char *output = shell->output;
+    for (size_t i = 0; i < shell->scroll && output; ++i) {
+        output = strchr(output, '\n');
+        if (output) ++output;
+    }
+    for (int row = body.y + 1; output && *output && row < prompt_row; ++row) {
+        size_t length = strcspn(output, "\n");
+        char line[2048];
+        size_t used = length < sizeof line - 1 ? length : sizeof line - 1;
+        memcpy(line, output, used);
+        line[used] = '\0';
+        draw(app, x, row, width, line, ink(p->text, p->bg, 0));
+        output += length + (output[length] == '\n');
+    }
+    draw(app, x, prompt_row, width, "$ ", ink(p->accent, p->bg, INK_BOLD));
+    size_t start = 0;
+    size_t cursor = shell->cursor < strlen(shell->input) ? shell->cursor : strlen(shell->input);
+    while (start < cursor && document_width(shell->input + start, cursor - start) >= (size_t)max(1, width - 2)) {
+        do { ++start; } while (start < cursor && ((unsigned char)shell->input[start] & 0xc0) == 0x80);
+    }
+    draw(app, x + 2, prompt_row, max(0, width - 2), shell->input + start, ink(p->text, p->bg, 0));
+    if (tab->focus == DOCUMENT && app->overlay == CLOSED) {
+        app->view.cursor = true;
+        app->view.cursor_x = min(right(body) - 1, x + 2 + (int)document_width(shell->input + start, cursor - start));
+        app->view.cursor_y = prompt_row;
+    }
+    hit(app, body, "workspace-shell", 0);
+}
+
 static void main_view(App *app)
 {
     Rect body = app->main;
@@ -979,6 +1024,12 @@ static void main_view(App *app)
     if (tab->programs[DOCUMENT] && !shdi_content_fullscreen(content)) {
         if (app->shaddai) shaddai_editor_toolbar(app);
         program_view(app, DOCUMENT);
+        return;
+    }
+    if (tab->workspace_shell.open && !tab->document.text &&
+        (view == SHDI_CONTENT_WELCOME || view == SHDI_CONTENT_NONE) &&
+        shdi_config_bool(&tab->config, "workspace_shell", true)) {
+        workspace_shell(app, body, content);
         return;
     }
     if ((app->shaddai || tab->document.path) && (view == SHDI_CONTENT_WELCOME || view == SHDI_CONTENT_NONE)) {

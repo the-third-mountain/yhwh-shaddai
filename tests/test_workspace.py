@@ -144,6 +144,31 @@ class WorkspaceKeys(unittest.TestCase):
         terminal.wait_for(lambda rows: shows(rows, "alpha-note.md") and "logos" in rows[-1])
         return terminal
 
+    def test_new_tab_shell_completes_and_pages_then_focusses_files(self):
+        for launcher in (LAUNCHER, SHADDAI):
+            with self.subTest(launcher=launcher.name):
+                terminal = self.launch("CDPATH=places\n", launcher)
+                directory = terminal.workspace / "places" / "space name"
+                directory.mkdir(parents=True)
+                (directory / "handoff.md").write_text("handoff\n")
+                terminal.send(b"\x1b[47;5u")  # Ctrl+/ opens sh without shifting to a PTY.
+                terminal.wait_for(lambda rows: shows(rows, "$"))
+                terminal.send(b"cd spa\t")
+                terminal.wait_for(lambda rows: shows(rows, r"cd space\ name/"))
+                terminal.send(b"\r")
+                terminal.wait_for(lambda rows: shows(rows, "handoff.md"))
+                terminal.send(b"for ((i=1; i<=60; ++i)); do printf 'pager-row-%03d\\n' \"$i\"; done\r")
+                terminal.wait_for(lambda rows: shows(rows, "pager-row-001"))
+                terminal.send(b"\x1b[6~\x1b[6~")
+                terminal.wait_for(lambda rows: shows(rows, "pager-row-060"))
+                terminal.send(b"\x0c")
+                terminal.wait_for(lambda rows: not shows(rows, "pager-row-") and shows(rows, "$"))
+                terminal.send(b"ls\r")
+                terminal.wait_for(lambda rows: not shows(rows, "$") and shows(rows, "handoff.md"))
+                terminal.send(b"\x1b[B\r")
+                terminal.wait_for(lambda rows: shows(rows, "handoff") and shows(rows, "Ln 1, Col 1"))
+                terminal.finish()
+
     def test_resize_focus_and_cycle_terminal(self):
         terminal = self.launch("yhwh_shell=/bin/sh\n")
         terminal.send(b"\x1b[B\r")  # Down selects the file, Enter opens it.

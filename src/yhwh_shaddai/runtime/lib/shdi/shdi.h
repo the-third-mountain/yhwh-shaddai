@@ -9,17 +9,25 @@
 #include "record.h"
 #include "screen.h"
 #include "terminal.h"
+#include <limits.h>
 #include <sys/types.h>
 
 #define TAB_LIMIT 24
 #define SHELL_LIMIT 12
 #define HIT_LIMIT 512
+#define SHELL_OUTPUT_LIMIT 32768
 
 typedef enum { FILES, DOCUMENT, TERMINAL, NO_PANE } Pane;
 typedef enum { SHELL_MODE, INITIAL_MODE, ETERNAL_MODE } TerminalMode;
 typedef enum { CLOSED, PALETTE, HOTKEYS, SETTINGS, CHOICE, PROMPT, CONFIRM, MESSAGE } Overlay;
 typedef enum { EDIT_PLAIN, EDIT_VIM, EDIT_EMACS, EDIT_NANO } EditorKeys;
 typedef enum { VIM_NORMAL, VIM_INSERT, VIM_VISUAL } VimMode;
+
+typedef struct {
+    bool open;
+    size_t cursor, scroll;
+    char input[512], output[SHELL_OUTPUT_LIMIT];
+} WorkspaceShell;
 
 typedef struct {
     Browser browser;
@@ -51,6 +59,7 @@ typedef struct {
     char initial[512];
     size_t initial_end;
     char initial_output[2048];
+    WorkspaceShell workspace_shell;
 } Tab;
 
 typedef struct { Rect area; const char *action; int value; } Hit;
@@ -75,6 +84,7 @@ typedef struct {
     Strings clipboard;
     char *text_clipboard;
     bool cut, light, developer, running, dirty, snapshot, pasting, recording, shaddai;
+    bool job_reports_directory;
     int edition, resize_cells_x, resize_cells_y;
     int drag, drag_tab, drag_target;
     Rect rail, files, main, term, file_rows, editor_rows, media_rows, shell_rows, song_seek;
@@ -92,10 +102,12 @@ typedef struct {
     size_t completion_at, completion_start;
     int64_t notice_until;
     pid_t job;
-    Tab *initial_job;
-    int job_fd;
-    size_t job_length;
-    char job_output[4096], job_title[96];
+    Tab *initial_job, *workspace_job;
+    int job_fd, job_directory_fd;
+    size_t job_length, job_directory_length;
+    char job_output[SHELL_OUTPUT_LIMIT], job_title[96];
+    char *job_start_directory;
+    char job_directory[PATH_MAX + 1];
 } App;
 
 extern const Action commands[];

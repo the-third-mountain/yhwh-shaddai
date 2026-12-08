@@ -27,4 +27,4 @@ _yhwh() {
     fi
     return $result
 }
-compdef _yhwh yhwh getat setat yhwh-el yhwh-three yhwh-sinammon yhwh-obsidian yhwh-shaddai yhwh-baal
+compdef _yhwh yhwh getat setat yhwh-el yhwh-three yhwh-sinammon yhwh-obsidian yhwh-shdi yhwh-shaddai

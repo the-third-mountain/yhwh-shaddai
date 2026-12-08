@@ -4,6 +4,7 @@
 #include "input.h"
 #include "raster.h"
 
+#include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -48,14 +49,15 @@ const Action commands[] = {
     {"files-paste", "Paste files"}, {"files-trash", "Move selected files to Trash"},
     {"cycle-terminal", "Cycle terminal"}, {"toggle-terminal", "Toggle terminal"},
     {"toggle-maximized-terminal", "Toggle maximized terminal"}, {"new-shell", "New shell"},
-    {"terminal", "Terminal"}, {"initial", "Initial"}, {"eternal", "Eternal"},
+    {"workspace-shell", "sh · Workspace shell"}, {"terminal", "/dev/tty"},
+    {"initial", "Initial"}, {"eternal", "Eternal"},
     {"files-shrink", "Move Files divider left"}, {"files-grow", "Move Files divider right"},
     {"terminal-shrink", "Move terminal divider down"}, {"terminal-grow", "Move terminal divider up"},
     {"view-mode", "Cycle document view"}, {"choose-view-mode", "Choose document view"},
     {"inbox", "Inbox"}, {"mail-catalog", "All emails"}, {"yhwh-songs", "YHWH songs"},
     {"play-mode-song", "Play or pause YHWH song"}, {"stop-yhwh-songs", "Stop YHWH songs"},
     {"modes", "YHWH-ness"}, {"settings", "Settings"}, {"hotkeys", "Hotkeys"},
-    {"open-shared-rc", "Open ~/.bshrc"}, {"refresh", "Reload configuration and keys"},
+    {"open-shared-rc", "Open ~/.rc"}, {"refresh", "Reload configuration and keys"},
     {"merch", "YHWH merch!"}, {"seed-funding", "Seed funding"},
     {"toggle-screen-recording", "Start or stop workspace recording"},
     {"places", "Places"}, {"logos", "logos"}, {"shortcut-guide", "Keyboard shortcuts"},
@@ -394,17 +396,22 @@ static void queue_cwd(Tab *tab)
     }
 }
 
-static void go(App *app, const char *path, bool from_shell)
+static bool go_tab(App *app, Tab *tab, const char *path, bool from_shell)
 {
-    Tab *tab = active(app);
     if (!path || !browser_go(&tab->browser, path)) {
         app_notice(app, "Could not open directory: %s", path ? path : "");
-        return;
+        return false;
     }
     tab->last_click = -1;
     config_refresh(app, tab);
     if (!from_shell) queue_cwd(tab);
     shdi_content_activity(tab->content, "navigate");
+    return true;
+}
+
+static void go(App *app, const char *path, bool from_shell)
+{
+    go_tab(app, active(app), path, from_shell);
 }
 
 static char *resolve_input(Tab *tab, const char *name)
@@ -466,7 +473,7 @@ static void choices(App *app, const char *title, const Action *rows, size_t coun
 static void message(App *app, const char *title, const char *text)
 {
     begin_overlay(app, MESSAGE, title);
-    snprintf(app->payload, sizeof app->payload, "%s", text);
+    snprintf(app->payload, sizeof app->payload, "%.*s", (int)sizeof app->payload - 1, text);
 }
 
 static void open_path(App *app, const char *path, bool create, bool force)
@@ -657,6 +664,10 @@ static void close_tab(App *app, size_t index, bool force)
     tab_close(app->recently_closed);
     app->recently_closed = tab;
     if (app->initial_job == tab) app->initial_job = NULL;
+    if (app->workspace_job == tab) {
+        app->workspace_job = NULL;
+        if (app->job > 0) kill(-app->job, SIGTERM);
+    }
     for (size_t i = 0; i < tab->shell_count; i++) shdi_terminal_close(tab->shells[i]);
     tab->shell_count = tab->shell = 0;
     for (size_t i = 0; i < 3; ++i) close_program(tab, (Pane)i);
@@ -737,31 +748,48 @@ const struct ShdiBinding *filtered_binding(const App *app, size_t index)
     return NULL;
 }
 
-static bool run_job(App *app, const char *title, char *const argv[], const char *input, const struct ShdiBinding *binding)
+static bool start_job(App *app, const char *title, char *const argv[], const char *input,
+                      const struct ShdiBinding *binding, Tab *workspace)
 {
     if (app->job > 0) {
         app_notice(app, "%s is still running", app->job_title);
         return false;
     }
-    int output[2];
+    int output[2], directory[2] = {-1, -1};
     if (pipe2(output, O_CLOEXEC) < 0) return false;
+    if (workspace && pipe2(directory, O_CLOEXEC) < 0) {
+        close(output[0]);
+        close(output[1]);
+        return false;
+    }
     FILE *context = input ? tmpfile() : NULL;
     if (input && (!context || fputs(input, context) == EOF || fflush(context) || fseek(context, 0, SEEK_SET))) {
         if (context) fclose(context);
         close(output[0]);
         close(output[1]);
+        if (workspace) {
+            close(directory[0]);
+            close(directory[1]);
+        }
         return false;
     }
     shell_navigation(app, active(app));
     pid_t pid = fork();
     if (pid == 0) {
         setpgid(0, 0);
+        close(output[0]);
+        if (workspace) close(directory[0]);
         int in = context ? fileno(context) : open("/dev/null", O_RDONLY);
         if (in < 0 || dup2(in, STDIN_FILENO) < 0 || dup2(output[1], STDOUT_FILENO) < 0 ||
             dup2(output[1], STDERR_FILENO) < 0 || chdir(active(app)->browser.cwd) < 0)
             _exit(125);
-        close(output[0]);
         close(output[1]);
+        if (workspace && dup2(directory[1], 3) < 0) _exit(125);
+        if (workspace && directory[1] != 3) close(directory[1]);
+        if (workspace) {
+            setenv("YHWH_RUNTIME_ROOT", app->root, 1);
+            unsetenv("BASH_ENV");
+        }
         if (binding) {
             setenv("YHWH_KEY", binding->combo, 1);
         }
@@ -771,8 +799,10 @@ static bool run_job(App *app, const char *title, char *const argv[], const char 
     }
     if (context) fclose(context);
     close(output[1]);
+    if (workspace) close(directory[1]);
     if (pid < 0) {
         close(output[0]);
+        if (workspace) close(directory[0]);
         return false;
     }
     setpgid(pid, pid);
@@ -781,18 +811,40 @@ static bool run_job(App *app, const char *title, char *const argv[], const char 
     app->job_fd = output[0];
     app->job_length = 0;
     app->job_output[0] = '\0';
+    app->job_reports_directory = workspace != NULL;
+    if (workspace) {
+        workspace->workspace_shell.output[0] = '\0';
+        workspace->workspace_shell.scroll = 0;
+        app->workspace_job = workspace;
+        app->job_start_directory = strdup(workspace->browser.cwd);
+        app->job_directory_fd = directory[0];
+        app->job_directory_length = 0;
+        app->job_directory[0] = '\0';
+        fcntl(app->job_directory_fd, F_SETFL, O_NONBLOCK);
+    }
     snprintf(app->job_title, sizeof app->job_title, "%s", title);
     return true;
 }
 
-static void service_job(App *app)
+static bool run_job(App *app, const char *title, char *const argv[], const char *input, const struct ShdiBinding *binding)
 {
-    if (app->job <= 0) return;
+    return start_job(app, title, argv, input, binding, NULL);
+}
+
+static void read_job(App *app)
+{
     char buffer[512];
     ssize_t n = -1;
-    while (app->job_fd >= 0 && (n = read(app->job_fd, buffer, sizeof buffer)) > 0) {
+    for (int chunk = 0; chunk < 128 && app->job_fd >= 0 &&
+         (n = read(app->job_fd, buffer, sizeof buffer)) > 0; ++chunk) {
         size_t limit = sizeof app->job_output - 1;
         size_t keep = (size_t)n < limit - app->job_length ? (size_t)n : limit - app->job_length;
+        if (app->workspace_job && keep) {
+            char *output = app->workspace_job->workspace_shell.output;
+            memcpy(output + app->job_length, buffer, keep);
+            output[app->job_length + keep] = '\0';
+            app->dirty = true;
+        }
         memcpy(app->job_output + app->job_length, buffer, keep);
         app->job_length += keep;
         app->job_output[app->job_length] = '\0';
@@ -801,13 +853,44 @@ static void service_job(App *app)
         close(app->job_fd);
         app->job_fd = -1;
     }
+    if (app->job_directory_fd >= 0) {
+        size_t room = sizeof app->job_directory - app->job_directory_length - 1;
+        ssize_t bytes = room ? read(app->job_directory_fd, app->job_directory + app->job_directory_length, room) : 0;
+        if (bytes > 0) app->job_directory_length += (size_t)bytes;
+        if (!bytes) {
+            close(app->job_directory_fd);
+            app->job_directory_fd = -1;
+        }
+    }
+}
+
+static void service_job(App *app)
+{
+    if (app->job <= 0) return;
+    read_job(app);
     int status = 0;
     if (waitpid(app->job, &status, WNOHANG) <= 0) return;
+    read_job(app);
     if (app->job_fd >= 0) close(app->job_fd);
     app->job_fd = -1;
     app->job = 0;
     browser_read(&active(app)->browser);
-    if (app->initial_job) {
+    if (app->job_reports_directory) {
+        Tab *tab = app->workspace_job;
+        if (app->job_directory_fd >= 0) close(app->job_directory_fd);
+        app->job_directory_fd = -1;
+        app->workspace_job = NULL;
+        app->job_reports_directory = false;
+        if (tab && app->job_start_directory && app->job_directory[0] == '/' &&
+            memchr(app->job_directory, 0, app->job_directory_length) &&
+            equal(tab->browser.cwd, app->job_start_directory) && !equal(tab->browser.cwd, app->job_directory))
+            go_tab(app, tab, app->job_directory, false);
+        free(app->job_start_directory);
+        app->job_start_directory = NULL;
+        if (tab && !tab->workspace_shell.output[0] && (!WIFEXITED(status) || WEXITSTATUS(status)))
+            snprintf(tab->workspace_shell.output, sizeof tab->workspace_shell.output, "Exit %d",
+                     WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status));
+    } else if (app->initial_job) {
         Tab *tab = app->initial_job;
         app->initial_job = NULL;
         if (app->job_length)
@@ -1209,13 +1292,25 @@ static bool run_action(App *app, const char *id)
             {"edition-3", "Exodus"}, {"edition-4", "曰"}};
         choices(app, "YHWH-ness", items, 5);
     } else if (!strncmp(id, "edition-", 8) && id[8] >= '0' && id[8] <= '4' && !id[9]) edition_set(app, id[8] - '0');
-    else if (equal(id, "palette") || equal(id, "slash-commands")) begin_overlay(app, PALETTE, "Commands");
+    else if ((equal(id, "slash-commands") || equal(id, "workspace-shell")) && !tab->document.text &&
+             !tab->programs[DOCUMENT] && shdi_config_bool(&tab->config, "workspace_shell", true) &&
+             (shdi_content_active_view(active_content(app)) == SHDI_CONTENT_WELCOME ||
+              shdi_content_active_view(active_content(app)) == SHDI_CONTENT_NONE)) {
+        focus(app, DOCUMENT);
+        tab->workspace_shell.open = true;
+    } else if (equal(id, "workspace-shell")) {
+        if (!shdi_config_bool(&tab->config, "workspace_shell", true)) return true;
+        if (add_tab(app, browser->cwd)) {
+            focus(app, DOCUMENT);
+            active(app)->workspace_shell.open = true;
+        }
+    } else if (equal(id, "palette") || equal(id, "slash-commands")) begin_overlay(app, PALETTE, "Commands");
     else if (equal(id, "hotkeys") || equal(id, "shortcut-guide")) begin_overlay(app, HOTKEYS, "Hotkeys");
     else if (equal(id, "settings") || equal(id, "profiles")) {
         static const Action items[] = {
             {"theme", "Appearance · Toggle light or dark"}, {"choose-view-mode", "Files & editor · Document view"},
             {"hotkeys", "Hotkeys"}, {"terminal-interface", "Terminal, Initial & Eternal"},
-            {"open-shared-rc", "Shell & installation · Open ~/.bshrc"}, {"refresh", "Reload configuration and keys"},
+            {"open-shared-rc", "Shell & installation · Open ~/.rc"}, {"refresh", "Reload configuration and keys"},
         };
         choices(app, "Settings", items, sizeof items / sizeof items[0]);
     } else if (equal(id, "theme")) app->light = !app->light;
@@ -1227,8 +1322,9 @@ static bool run_action(App *app, const char *id)
     } else if (equal(id, "open-shared-rc")) {
         const char *shared = getenv("YHWH_RC");
         const char *home = getenv("HOME");
-        char *path = shared && *shared ? resolve_input(tab, shared) : home ? path_join(home, ".bshrc") : NULL;
-        if (path) open_path(app, path, true, false);
+        char *path = shared && *shared ? resolve_input(tab, shared) : home ? path_join(home, ".rc") : NULL;
+        if (path && !access(path, R_OK)) open_path(app, path, false, false);
+        else if (path) app_notice(app, "Run yhwh rc --rc-only to set up ~/.rc");
         free(path);
     } else if (equal(id, "logos")) {
         static const Action items[] = {{"initial", "Initial"}, {"places", "Places"}, {"run-command", "Run a shell command"},
@@ -1415,6 +1511,15 @@ static void colon_command(App *app, char *input)
     app_notice(app, "Unknown command: %s", input);
 }
 
+static void workspace_clear_media(App *app, Tab *tab)
+{
+    tab->songs = false;
+    strings_clear(&tab->playlist);
+    shdi_content_open(tab->content, tab->document.text || app->shaddai ? SHDI_CONTENT_NONE : SHDI_CONTENT_WELCOME, NULL);
+    tab->workspace_shell.open = !tab->document.text;
+    focus(app, DOCUMENT);
+}
+
 static void overlay_accept(App *app, size_t index)
 {
     Tab *tab = active(app);
@@ -1434,7 +1539,7 @@ static void overlay_accept(App *app, size_t index)
         const struct ShdiBinding *binding = filtered_binding(app, index);
         if (!binding) return;
         char text[384];
-        snprintf(text, sizeof text, "%s  →  %s\n\nUse the shared ~/.bshrc to rebind this chord.\nOpen it from Commands → Open ~/.bshrc, then use F5.",
+        snprintf(text, sizeof text, "%s  →  %s\n\nUse the shared ~/.rc to rebind this chord.\nOpen it from Commands → Open ~/.rc, then use F5.",
                  binding->combo, binding->action);
         message(app, "Binding", text);
         return;
@@ -1446,6 +1551,7 @@ static void overlay_accept(App *app, size_t index)
         else if (equal(id, "force-open") || equal(id, "force-new")) open_path(app, payload, equal(id, "force-new"), true);
         else if (equal(id, "force-save")) save_document(app, payload, true);
         else if (equal(id, "force-trash")) trash_files(app);
+        else if (equal(id, "clear-media")) workspace_clear_media(app, tab);
         return;
     }
     if (overlay != PROMPT) return;
@@ -1574,6 +1680,211 @@ static bool edit_field(char *field, size_t capacity, size_t *cursor, const Input
 static int compare_completion(const void *left, const void *right)
 {
     return strcmp(*(char *const *)left, *(char *const *)right);
+}
+
+static bool workspace_directories(Strings *matches, const char *directory, const char *leaf)
+{
+    DIR *dir = directory ? opendir(directory) : NULL;
+    if (!dir) return true;
+    bool ok = true;
+    size_t size = strlen(leaf);
+    for (struct dirent *entry; ok && (entry = readdir(dir));) {
+        if ((entry->d_name[0] == '.' && (*leaf != '.' || equal(entry->d_name, ".") || equal(entry->d_name, ".."))) ||
+            strncmp(entry->d_name, leaf, size)) continue;
+        char *path = path_join(directory, entry->d_name);
+        struct stat info;
+        if (path && !stat(path, &info) && S_ISDIR(info.st_mode)) {
+            bool duplicate = false;
+            for (size_t i = 0; i < matches->count && !duplicate; ++i)
+                duplicate = equal(matches->items[i], entry->d_name);
+            if (!duplicate) ok = strings_add(matches, entry->d_name);
+        }
+        free(path);
+    }
+    closedir(dir);
+    return ok;
+}
+
+static void workspace_complete(Tab *tab)
+{
+    WorkspaceShell *shell = &tab->workspace_shell;
+    const char *command = shell->input + strspn(shell->input, " \t");
+    size_t command_length = strcspn(command, " \t");
+    if (shell->cursor != strlen(shell->input) ||
+        !((command_length == 2 && !strncmp(command, "cd", 2)) ||
+          (command_length == 3 && !strncmp(command, "/cd", 3)))) return;
+    const char *arg = command + command_length;
+    arg += strspn(arg, " \t");
+    const bool after_options = !strncmp(arg, "-- ", 3);
+    if (after_options) arg += 3;
+    wordexp_t words = {0};
+    int parsed = *arg ? wordexp(arg, &words, WRDE_NOCMD | WRDE_UNDEF) : 0;
+    if (parsed) {
+        if (parsed == WRDE_NOSPACE) wordfree(&words);
+        return;
+    }
+    if (words.we_wordc > 1) { wordfree(&words); return; }
+    const char *typed = words.we_wordc ? words.we_wordv[0] : "";
+    const char *slash = strrchr(typed, '/');
+    const char *leaf = slash ? slash + 1 : typed;
+    char *prefix = strndup(typed, (size_t)(leaf - typed));
+    char *directory = prefix ? resolve_input(tab, prefix) : NULL;
+    Strings matches = {0};
+    bool ok = workspace_directories(&matches, directory, leaf);
+    const char *cdpath = shdi_config_value(&tab->config, "workspace_cdpath");
+    char *paths = !slash && cdpath ? strdup(cdpath) : NULL, *paths_at = paths;
+    for (char *entry; ok && (entry = strsep(&paths_at, ":")); ) {
+        char *directory = resolve_input(tab, *entry ? entry : ".");
+        ok = workspace_directories(&matches, directory, leaf);
+        free(directory);
+    }
+    free(paths);
+    if (ok && matches.count) {
+        qsort(matches.items, matches.count, sizeof *matches.items, compare_completion);
+        const char *first = matches.items[0], *last = matches.items[matches.count - 1];
+        size_t common = 0;
+        while (first[common] && first[common] == last[common]) ++common;
+        while (common && ((unsigned char)first[common] & 0xc0) == 0x80) --common;
+        if (matches.count == 1 || common > strlen(leaf)) {
+            const char *home = getenv("HOME");
+            size_t home_size = home && arg[0] == '~' && arg[1] == '/' ? strlen(home) : 0;
+            bool relative_to_home = home_size && prefix && !strncmp(prefix, home, home_size) && prefix[home_size] == '/';
+            char completed[sizeof shell->input];
+            int size = snprintf(completed, sizeof completed, "%s%s%.*s%s",
+                relative_to_home ? "~" : "", prefix ? prefix + (relative_to_home ? home_size : 0) : "",
+                (int)common, first, matches.count == 1 ? "/" : "");
+            if (size > 0 && (size_t)size < sizeof completed) {
+                size_t head = (size_t)(arg - shell->input);
+                bool space = head == (size_t)(command - shell->input) + command_length;
+                char escaped[sizeof shell->input];
+                size_t used = 0, i = 0;
+                for (; i < (size_t)size && used + 3 < sizeof escaped; ++i) {
+                    unsigned char byte = (unsigned char)completed[i];
+                    if (byte < 32 || byte == 127) { used = 0; break; }
+                    if (byte < 128 && !isalnum(byte) && !strchr("_./-:", byte) && !(i == 0 && relative_to_home))
+                        escaped[used++] = '\\';
+                    escaped[used++] = (char)byte;
+                }
+                if (i == (size_t)size && used && head + used + space < sizeof shell->input) {
+                    if (space) shell->input[head++] = ' ';
+                    memcpy(shell->input + head, escaped, used);
+                    shell->input[head + used] = '\0';
+                    shell->cursor = head + used;
+                }
+            }
+        }
+        if (matches.count > 1) {
+            size_t at = 0;
+            shell->scroll = 0;
+            for (size_t i = 0; i < matches.count; ++i) {
+                int added = snprintf(shell->output + at, sizeof shell->output - at, "%s/\n", matches.items[i]);
+                if (added < 0 || (size_t)added >= sizeof shell->output - at) break;
+                at += (size_t)added;
+            }
+        }
+    }
+    strings_clear(&matches);
+    free(directory);
+    free(prefix);
+    if (words.we_wordv) wordfree(&words);
+}
+
+static void workspace_clear_output(App *app, Tab *tab)
+{
+    WorkspaceShell *shell = &tab->workspace_shell;
+    shell->output[0] = shell->input[0] = '\0';
+    shell->scroll = shell->cursor = 0;
+    if (app->workspace_job == tab) {
+        app->job_length = 0;
+        app->job_output[0] = '\0';
+    }
+}
+
+static void workspace_submit(App *app, Tab *tab)
+{
+    WorkspaceShell *shell = &tab->workspace_shell;
+    char *source = shell->input + strspn(shell->input, " \t");
+    size_t limit = strlen(source);
+    while (limit && isspace((unsigned char)source[limit - 1])) source[--limit] = '\0';
+    if (!limit) { shell->cursor = 0; shell->input[0] = '\0'; return; }
+    if (equal(source, "clear")) { workspace_clear_output(app, tab); return; }
+    if (equal(source, "ls")) {
+        shell->cursor = 0;
+        shell->input[0] = '\0';
+        shell->open = false;
+        focus(app, FILES);
+        return;
+    }
+    if (equal(source, "/rc")) {
+        shell->cursor = 0;
+        shell->input[0] = '\0';
+        run_action(app, "open-shared-rc");
+        return;
+    }
+    if (equal(source, "@")) {
+        shell->cursor = 0;
+        shell->input[0] = '\0';
+        go(app, tab->browser.anchor, false);
+        return;
+    }
+    if (equal(source, "/stop")) {
+        if (app->workspace_job == tab && app->job > 0) kill(-app->job, SIGTERM);
+        shell->cursor = 0;
+        shell->input[0] = '\0';
+        return;
+    }
+    static const char script[] =
+        "if [[ -r $YHWH_RUNTIME_ROOT/etc/shell/workspace-rc ]]; then "
+        "source \"$YHWH_RUNTIME_ROOT/etc/shell/workspace-rc\" 3>&-; fi\n"
+        "shopt -s expand_aliases\n"
+        "yhwh_workspace_find() { if (( $# )); then command rg --files . | command rg -i -- \"$*\"; "
+        "else command rg --files .; fi; }\n"
+        "case $1 in\n"
+        "  /find|'/find '*) builtin eval \"yhwh_workspace_find${1#/find}\" 3>&-;;\n"
+        "  '/grep '*) builtin eval \"command rg --${1#/grep}\" 3>&-;;\n"
+        "  /cd|'/cd '*) builtin eval \"${1#/}\" 3>&-;;\n"
+        "  *) builtin eval \"$1\" 3>&-;;\n"
+        "esac\n"
+        "status=$?; builtin printf '%s\\0' \"$PWD\" >&3; exit \"$status\"";
+    char *argv[] = {"bash", "--noprofile", "--norc", "-c", (char *)script, "yhwh-shell", source, NULL};
+    if (start_job(app, "Workspace shell", argv, NULL, NULL, tab)) {
+        shell->input[0] = '\0';
+        shell->cursor = 0;
+    } else shell->cursor = strlen(shell->input);
+}
+
+static bool workspace_input(App *app, Tab *tab, const Input *input)
+{
+    WorkspaceShell *shell = &tab->workspace_shell;
+    if (shell->open && equal(input->combo, "escape")) {
+        shell->open = false;
+        return true;
+    }
+    if (shell->open && equal(input->combo, "enter")) {
+        workspace_submit(app, tab);
+        return true;
+    }
+    if (shell->open && equal(input->combo, "tab")) {
+        workspace_complete(tab);
+        return true;
+    }
+    int page = bounded(app->main.h - 2, 1, 256);
+    int lines = equal(input->combo, "pageup") ? -page : equal(input->combo, "pagedown") ? page :
+                equal(input->combo, "up") ? -1 : equal(input->combo, "down") ? 1 : 0;
+    if (shell->open && lines) {
+        size_t count = 0;
+        for (const char *p = shell->output; *p; ++p) count += *p == '\n';
+        int maximum = count >= (size_t)page ? (int)(count - (size_t)page) + 1 : 0;
+        shell->scroll = (size_t)bounded((int)shell->scroll + lines, 0, maximum);
+        return true;
+    }
+    if (shell->open || input->codepoint >= 32) {
+        if (edit_field(shell->input, sizeof shell->input, &shell->cursor, input)) {
+            shell->open = true;
+            return true;
+        }
+    }
+    return false;
 }
 
 static void complete_prompt(App *app, bool reverse)
@@ -1965,6 +2276,11 @@ static void keyboard(App *app, const Input *input)
     shdi_content_activity(tab->content, NULL);
     struct shdi_content *content = active_content(app);
     enum shdi_content_view view = shdi_content_active_view(content);
+    ShdiTerminal *program = tab->programs[tab->focus];
+    if (equal(input->combo, "ctrl/l") && (program || (tab->focus == TERMINAL && tab->mode != INITIAL_MODE))) {
+        shell_input(program ? program : tab_terminal(tab), input);
+        return;
+    }
     if (tab->focus == DOCUMENT && view == SHDI_CONTENT_PDF && equal(input->combo, "ctrl/f")) {
         prompt(app, "Find in PDF", "pdf-find", NULL);
         return;
@@ -1994,7 +2310,6 @@ static void keyboard(App *app, const Input *input)
         }
         if (legacy && !overridden && run_action(app, legacy)) return;
     }
-    ShdiTerminal *program = tab->programs[tab->focus];
     if (program) {
         const char *action = binding && !overridden ? binding->action : NULL;
         if (action && (!strncmp(action, "focus-", 6) || !strncmp(action, "toggle-", 7) ||
@@ -2006,6 +2321,32 @@ static void keyboard(App *app, const Input *input)
         else shell_input(program, input);
         return;
     }
+    bool empty_document = !tab->document.text && (view == SHDI_CONTENT_WELCOME || view == SHDI_CONTENT_NONE);
+    bool workspace_enabled = shdi_config_bool(&tab->config, "workspace_shell", true);
+    if (workspace_enabled && !overridden && equal(input->combo, "ctrl/l")) {
+        if (view == SHDI_CONTENT_IMAGE) {
+            workspace_clear_output(app, tab);
+            workspace_clear_media(app, tab);
+            return;
+        }
+        if (view == SHDI_CONTENT_VIDEO && tab->focus == DOCUMENT) {
+            confirm(app, "Clear video playback and return to the workspace?", "clear-media", NULL);
+            return;
+        }
+        if (empty_document && (tab->workspace_shell.output[0] || tab->workspace_shell.input[0])) {
+            workspace_clear_output(app, tab);
+            tab->workspace_shell.open = true;
+            focus(app, DOCUMENT);
+            return;
+        }
+        if (empty_document && tab->files) {
+            run_action(app, "toggle-files");
+            return;
+        }
+    }
+    if (empty_document && tab->focus == DOCUMENT && workspace_enabled &&
+        (!binding || (tab->workspace_shell.open && equal(input->combo, "tab"))) && workspace_input(app, tab, input))
+        return;
     if (tab->focus == DOCUMENT && tab->files && tab->expanded == NO_PANE && !tab->document.text &&
         (view == SHDI_CONTENT_WELCOME || view == SHDI_CONTENT_NONE) && !binding &&
         (equal(input->combo, "down") || equal(input->combo, "up") ||
@@ -2569,6 +2910,8 @@ static void app_close(App *app)
     shdi_content_free(app->player);
     if (app->job > 0) kill(-app->job, SIGTERM);
     if (app->job_fd >= 0) close(app->job_fd);
+    if (app->job_directory_fd >= 0) close(app->job_directory_fd);
+    free(app->job_start_directory);
     free(app->text_clipboard);
     strings_clear(&app->clipboard);
     strings_clear(&app->completions);
@@ -2651,7 +2994,8 @@ int main(int argc, char **argv)
     int cols = 0, rows = 0, pixels = 0;
     Strings paths = {0};
     App app = { .edition = 2, .running = true, .dirty = true, .drag_tab = -1, .drag_target = -1,
-                .shaddai = shaddai, .job_fd = -1, .navigation = {.server = -1, .peer = -1} };
+                .shaddai = shaddai, .job_fd = -1, .job_directory_fd = -1,
+                .navigation = {.server = -1, .peer = -1} };
     int status = 1;
     ShdiRaster *raster = NULL;
     char *default_path = NULL;

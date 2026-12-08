@@ -46,4 +46,4 @@ _yhwh_complete() {
     return 0
 }
 complete -F _yhwh_complete yhwh
-complete -F _yhwh_complete getat setat yhwh-el yhwh-three yhwh-sinammon yhwh-obsidian yhwh-shaddai yhwh-baal
+complete -F _yhwh_complete getat setat yhwh-el yhwh-three yhwh-sinammon yhwh-obsidian yhwh-shdi yhwh-shaddai

@@ -426,6 +426,7 @@ static const char config_script[] =
     "for __yhwh_name in ${!yhwh_@}; do\n"
     "  [[ $__yhwh_name == yhwh_keys ]] || builtin printf 'S%s=%s\\0' \"${__yhwh_name#yhwh_}\" \"${!__yhwh_name-}\" >&3\n"
     "done\n"
+    "if [[ -v CDPATH ]]; then builtin printf 'Sworkspace_cdpath=%s\\0' \"$CDPATH\" >&3; fi\n"
     "builtin printf 'K%s\\0' \"${yhwh_keys[@]}\" >&3\n"
     "builtin printf '\\0' >&3\n"
     "builtin trap - EXIT\n";

@@ -13,6 +13,17 @@ action's name, choose with the arrow keys, and press Enter. **Ctrl+,** opens
 Settings. **F10**, **Ctrl+Q**, or **Quit** in the header exits Shaddai. In
 Files, `q` and `:quit` also work.
 
+In an empty document pane, start typing to open **sh**, or use Ctrl+/. The
+workspace shell opens over the welcome artwork. Type `cd` and use Tab to
+complete directories from the current folder and Bash's `CDPATH`. Enter runs
+the command. Plain `ls` takes you to Files. PgUp and PgDn page the output.
+`clear` or Ctrl+L clears it, and `/stop` stops the current command. Ctrl+L
+clears a still image and asks before leaving a video. An embedded terminal or
+pane program receives its own Ctrl+L.
+
+Set `yhwh_workspace_shell=false` in `~/.rc` to keep the traditional welcome
+and separate PTY. F4 still opens **/dev/tty**.
+
 - **Files.** Shaddai starts with Files focused when visible. Shdi starts at the
   welcome pane and routes Up, Down, and paging keys to Files. The
   `shell_first` setting takes precedence in both layouts. Use the arrow keys or `h/j/k/l` to browse, Enter to open a file or
