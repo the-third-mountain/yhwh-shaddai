@@ -526,6 +526,7 @@ static bool load_shell_config(struct ShdiConfig *config, struct ShdiConfig *bind
     bool use_home = home && *home && (!skip || strcmp(skip, "1"));
     char *bashrc = use_home ? join(home, ".bashrc") : NULL;
     char *bshrc = use_home ? join(home, ".bshrc") : NULL;
+    char *user_rc = home && *home ? join(home, ".rc") : NULL;
     char *startup = join(root, "etc/shell/workspace-rc");
     const char *shared_rc = getenv("YHWH_RC");
     char *scoped_rc = shared_rc && *shared_rc
@@ -534,9 +535,11 @@ static bool load_shell_config(struct ShdiConfig *config, struct ShdiConfig *bind
     bool read_bashrc = !host_rc || strcmp(host_rc, "no");
     bool ok = startup && read_shell(config, bindings, root, cwd, startup)
         && (!read_bashrc || read_comments(bindings, bashrc))
-        && read_comments(bindings, bshrc) && read_comments(bindings, scoped_rc);
+        && read_comments(bindings, bshrc) && read_comments(bindings, user_rc)
+        && read_comments(bindings, scoped_rc);
     free(bashrc);
     free(bshrc);
+    free(user_rc);
     free(startup);
     free(scoped_rc);
     return ok;
@@ -605,14 +608,17 @@ static bool load_legacy_keys(struct ShdiConfig *config, const char *cwd, const c
     const char *prefix = getenv("YHWH_USER_PREFIX");
     const char *xdg = getenv("XDG_CONFIG_HOME");
     char *home_user = xdg && *xdg ? join(xdg, "yhwh") : home && *home ? join(home, ".config/yhwh") : NULL;
-    char *home_prefix = home && *home ? join(home, ".yhwh") : NULL;
+    char *legacy_prefix = home && *home && (!prefix || !*prefix) ? join(home, ".yhwh") : NULL;
+    char *home_prefix = home && *home ? join(home, ".global") : NULL;
     const char *user_dir = user && *user ? user : home_user;
     const char *user_prefix = prefix && *prefix ? prefix : home_prefix;
     bool ok = scan_keys(config, system && *system ? system : "/etc/yhwh", keydir)
         && (!user_dir || scan_keys(config, user_dir, keydir))
+        && (!legacy_prefix || (user_dir && !strcmp(user_dir, legacy_prefix)) || scan_keys(config, legacy_prefix, keydir))
         && (!user_prefix || (user_dir && !strcmp(user_dir, user_prefix)) || scan_keys(config, user_prefix, keydir))
         && load_ancestors(config, cwd, keydir);
     free(home_user);
+    free(legacy_prefix);
     free(home_prefix);
     return ok;
 }

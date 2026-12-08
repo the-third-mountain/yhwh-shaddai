@@ -87,5 +87,17 @@ int main(int argc, char **argv)
                                     capture_output=True, check=True, text=True, timeout=8)
             self.assertEqual(result.stdout.splitlines(), [*shared, "open-file", "help", "toggle-files",
                                                          "toggle-terminal", "palette"])
+
+            global_prefix = home / ".global"
+            write(global_prefix / "etc/profile", 'yhwh_mouse_sensitivity=180\n')
+            write(global_prefix / "etc/keys/f11.js", (prefix / "etc/keys/f11.js").read_text())
+            write(global_prefix / "etc/rc", f"# yhwh-origin: {base}\n{work.name}\n"
+                  "    theme=dark\n    sidebar_width=345\n/\n    theme=light\n    sidebar_width=250\n")
+            (home / ".rc").symlink_to(global_prefix / "etc/rc")
+            environment.pop("YHWH_USER_PREFIX")
+            result = subprocess.run([driver, ROOT, work], cwd=base, env=environment,
+                                    capture_output=True, check=True, text=True, timeout=8)
+            self.assertEqual(result.stdout.splitlines(), ["dark 180 345 288 0", *shared[1:], "open-file", "help",
+                                                         "toggle-files", "toggle-terminal", "palette"])
             self.assertFalse((base / "BASH_ENV_RAN").exists())
             self.assertFalse((work / "RC_WAS_INSECURE").exists())

@@ -34,6 +34,35 @@ __yhwh_workspace_settings() {
     done
 }
 
+# Emit the matching shell statements in order of directory specificity.
+__yhwh_workspace_scoped() {
+    local line text scope= spaces target=$2
+    local -a statements=()
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=${line%$'\r'}
+        text=${line#"${line%%[![:space:]]*}"}
+        [[ -n $text && $text != \#* ]] || continue
+        if [[ $line == "$text" ]]; then
+            text=${text%"${text##*[![:space:]]}"}
+            scope=$(builtin eval "builtin printf '%s' \"$text\"") || { scope=; continue; }
+            scope=$(CDPATH= builtin cd -P -- "$scope" 2>/dev/null && builtin pwd -P) || continue
+            if [[ $scope != / && $target != "$scope" && $target != "$scope/"* ]]; then scope=; fi
+            continue
+        fi
+        [[ -n $scope ]] || continue
+        if [[ $line == $'\t'* ]]; then
+            line=${line:1}
+        else
+            for (( spaces=0; spaces<4; spaces++ )); do
+                [[ $line == ' '* ]] || break
+                line=${line:1}
+            done
+        fi
+        statements[${#scope}]+="$line"$'\n'
+    done < "$1"
+    builtin printf '%s' "${statements[@]}"
+}
+
 __yhwh_workspace_pwd=$PWD
 if [[ ${__yhwh_workspace_home_loaded:-} != 1 && ${YHWH_NO_SHELL_RC:-} != 1 && -n ${HOME:-} ]]; then
     if [[ ${yhwh_home_rc:-yes} != no ]] && __yhwh_workspace_is_rc "$HOME/.bashrc"; then . "$HOME/.bashrc"; fi
@@ -42,7 +71,8 @@ if [[ ${__yhwh_workspace_home_loaded:-} != 1 && ${YHWH_NO_SHELL_RC:-} != 1 && -n
 fi
 __yhwh_workspace_physical=$(builtin pwd -P) || return 0
 __yhwh_workspace_prefixes=("${YHWH_RUNTIME_ROOT:-}" "${YHWH_SYSTEM_CONFIG:-/etc/yhwh}"
-    "${YHWH_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/yhwh}" "${YHWH_USER_PREFIX:-$HOME/.yhwh}")
+    "${YHWH_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/yhwh}" "${YHWH_USER_PREFIX:-$HOME/.yhwh}"
+    "${YHWH_USER_PREFIX:-$HOME/.global}")
 __yhwh_workspace_bases=("${__yhwh_workspace_prefixes[@]}")
 __yhwh_workspace_scope=("/etc/settings.d/rc")
 __yhwh_workspace_directory=/
@@ -113,6 +143,21 @@ for __yhwh_workspace_i in "${!__yhwh_workspace_prefixes[@]}"; do
 done
 builtin cd -- "$__yhwh_workspace_pwd" || :
 
+__yhwh_workspace_rc=$HOME/.rc
+if [[ -n ${HOME:-} ]] && __yhwh_workspace_is_rc "$__yhwh_workspace_rc"; then
+    __yhwh_workspace_base=$HOME
+    IFS= read -r __yhwh_workspace_origin < "$__yhwh_workspace_rc" || :
+    if [[ $__yhwh_workspace_origin == '# yhwh-origin: '/* && -d ${__yhwh_workspace_origin#'# yhwh-origin: '} ]]; then
+        __yhwh_workspace_base=${__yhwh_workspace_origin#'# yhwh-origin: '}
+    fi
+    if builtin cd -- "$__yhwh_workspace_base"; then
+        __yhwh_workspace_settings before
+        . <(__yhwh_workspace_scoped "$__yhwh_workspace_rc" "$__yhwh_workspace_physical")
+        __yhwh_workspace_settings after
+        builtin cd -- "$__yhwh_workspace_pwd" || :
+    fi
+fi
+
 if [[ -n ${YHWH_RC:-} ]]; then
     __yhwh_workspace_rc=$YHWH_RC
     [[ $__yhwh_workspace_rc == /* ]] || __yhwh_workspace_rc=$PWD/$__yhwh_workspace_rc
@@ -124,5 +169,6 @@ unset __yhwh_workspace_pwd __yhwh_workspace_physical __yhwh_workspace_prefixes \
     __yhwh_workspace_directory __yhwh_workspace_remaining __yhwh_workspace_scope_dir __yhwh_workspace_guest \
     __yhwh_workspace_part __yhwh_workspace_seen __yhwh_workspace_previous_rc __yhwh_workspace_i \
     __yhwh_workspace_prefix __yhwh_workspace_item __yhwh_workspace_rc __yhwh_workspace_completion \
-    __yhwh_workspace_suffix __yhwh_workspace_base __yhwh_workspace_settings_names __yhwh_workspace_settings_before
-unset -f __yhwh_workspace_is_rc __yhwh_workspace_settings
+    __yhwh_workspace_suffix __yhwh_workspace_base __yhwh_workspace_origin __yhwh_workspace_settings_names \
+    __yhwh_workspace_settings_before
+unset -f __yhwh_workspace_is_rc __yhwh_workspace_settings __yhwh_workspace_scoped
