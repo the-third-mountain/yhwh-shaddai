@@ -52,7 +52,7 @@ const Action commands[] = {
     {"cycle-terminal", "Cycle terminal"}, {"toggle-terminal", "Toggle terminal"},
     {"toggle-maximized-terminal", "Toggle maximized terminal"}, {"new-shell", "New shell"},
     {"workspace-shell", "sh · Workspace shell"}, {"terminal", "/dev/tty"},
-    {"initial", "Initial"}, {"eternal", "Eternal"},
+    {"initial", "Initial"}, {"eternal", "/dev/llm"},
     {"files-shrink", "Move Files divider left"}, {"files-grow", "Move Files divider right"},
     {"terminal-shrink", "Move terminal divider down"}, {"terminal-grow", "Move terminal divider up"},
     {"view-mode", "Cycle document view"}, {"choose-view-mode", "Choose document view"},
@@ -63,7 +63,7 @@ const Action commands[] = {
     {"merch", "YHWH merch!"}, {"seed-funding", "Seed funding"},
     {"toggle-screen-recording", "Start or stop workspace recording"},
     {"places", "Places"}, {"logos", "logos"}, {"shortcut-guide", "Keyboard shortcuts"},
-    {"help", "Help"}, {"video-help", "Video guide"}, {"play-files", "Play media files"},
+    {"help", "Help"}, {"llm-man", "Man /dev/llm"}, {"video-help", "Video guide"}, {"play-files", "Play media files"},
     {"run-command", "Run a command in the focused pane"}, {"close-program", "Close the pane program"},
     {"about", "About YHWH"}, {"quit", "Quit"},
 };
@@ -1066,7 +1066,7 @@ static void terminal_start_eternal(App *app)
     shell_navigation(app, tab);
     tab->eternal = shdi_terminal_open_program(tab->browser.cwd, argv,
         app->shell_rows.h > 0 ? app->shell_rows.h : 12, app->shell_rows.w > 0 ? app->shell_rows.w : 80);
-    if (!tab->eternal) app_notice(app, "Could not open Eternal: %s", strerror(errno));
+    if (!tab->eternal) app_notice(app, "Could not open /dev/llm: %s", strerror(errno));
 }
 
 static bool open_https(App *app, const char *title, const char *url)
@@ -1264,6 +1264,12 @@ static bool run_action(App *app, const char *id)
     else if (equal(id, "initial")) reveal_terminal(app, INITIAL_MODE);
     else if (equal(id, "eternal") || equal(id, "talk-to-yhwh")) reveal_terminal(app, ETERNAL_MODE);
     else if (equal(id, "eternal-start")) terminal_start_eternal(app);
+    else if (equal(id, "llm-man")) {
+        message(app, "Man /dev/llm",
+            "Scholars believe the name arose from a defective spelling of אל עלם.\n\n"
+            "Open /dev/llm in the Terminal header or type :llm from Files. Start a session to launch the configured "
+            "agent in the current directory. Set yhwh_backend_agent in ~/.rc to choose an agent.");
+    }
     else if (equal(id, "shell-next") || equal(id, "shell-previous")) {
         if (tab->shell_count) {
             tab->mode = SHELL_MODE;
@@ -1278,7 +1284,7 @@ static bool run_action(App *app, const char *id)
         open_shell(app, tab, NULL);
         focus(app, TERMINAL);
     } else if (equal(id, "terminal-interface")) {
-        static const Action items[] = {{"terminal", "Terminal"}, {"initial", "Initial"}, {"eternal", "Eternal"}};
+        static const Action items[] = {{"terminal", "Terminal"}, {"initial", "Initial"}, {"eternal", "/dev/llm"}};
         choices(app, "Terminal", items, 3);
     } else if (equal(id, "undo-interface") || equal(id, "redo-interface") ||
                equal(id, "history-back") || equal(id, "files-back") || equal(id, "back") || equal(id, "forward")) {
@@ -1493,7 +1499,8 @@ static bool run_action(App *app, const char *id)
 
 static const Action colon_commands[] = {
     {"help", "help"}, {"help", "keys"}, {"palette", "commands"}, {"settings", "settings"},
-    {"quit", "quit"}, {"toggle-screen-recording", "record"}, {"initial", "initial"}, {"eternal", "eternal"},
+    {"quit", "quit"}, {"toggle-screen-recording", "record"}, {"initial", "initial"}, {"eternal", "llm"},
+    {"llm-man", "man"},
     {"directory-actions", "--prefix"}, {"places", "places"}, {"video-help", "video"},
     {"run-command", "run"}, {"open-file", "open"}, {"open-file", "edit"}, {"open-file", "e"}, {"open-directory", "cd"},
     {"play-files", "play"}, {"save", "w"}, {"close-tab", "q"}, {"save-close", "wq"}, {"nsh", "nsh"},
@@ -1570,6 +1577,10 @@ static void colon_command(App *app, char *input)
         arg += strspn(arg, " \t");
     }
     if (!*input) return;
+    if (equal(input, "eternal")) {
+        run_action(app, "eternal");
+        return;
+    }
     for (size_t i = 0; i < sizeof colon_commands / sizeof colon_commands[0]; ++i) {
         if (!equal(input, colon_commands[i].label)) continue;
         const char *action = colon_commands[i].id;
@@ -1580,6 +1591,9 @@ static void colon_command(App *app, char *input)
         } else if (equal(action, "nsh")) {
             char *argv[] = {"yhwh", "help", "nsh", *arg ? arg : NULL, NULL};
             open_program(app, tab->focus, "NSH guide", argv);
+        } else if (equal(action, "llm-man")) {
+            if (!*arg || equal(arg, "/dev/llm")) run_action(app, action);
+            else app_notice(app, "Usage: :man /dev/llm");
         } else if (equal(action, "save") && *arg) {
             char *path = resolve_input(tab, arg);
             if (path) save_document(app, path, false);
@@ -1943,6 +1957,12 @@ static void workspace_submit(App *app, Tab *tab)
         shell->cursor = 0;
         shell->input[0] = '\0';
         run_action(app, "open-shared-rc");
+        return;
+    }
+    if (equal(source, "man /dev/llm")) {
+        shell->cursor = 0;
+        shell->input[0] = '\0';
+        run_action(app, "llm-man");
         return;
     }
     if (equal(source, "@")) {

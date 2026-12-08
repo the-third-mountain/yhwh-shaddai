@@ -25,3 +25,4 @@ yhwh_shaddai = ["runtime/**/*"]
 
 [tool.setuptools.data-files]
 "share/man/man1" = ["share/man/man1/yhwh-shaddai.1", "share/man/man1/yhwh-shdi.1"]
+"share/man/man7" = ["share/man/man7/yhwh-llm.7"]

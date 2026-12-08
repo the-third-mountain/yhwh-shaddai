@@ -87,7 +87,7 @@ and shell support drag selection. A numbered console uses the host's GPM
 service. A PTY uses the outer terminal's mouse protocol. Set `yhwh_mouse=false`
 or `yhwh_theme=light` in your shell rc.
 
-The Terminal pane header contains **Terminal**, **Initial**, and **Eternal**.
+The Terminal pane header contains **Terminal**, **Initial**, and **/dev/llm**.
 In a narrow pane, choose the mode from the current mode's menu. Shell tabs
 sit below the header. Use **+** to start a shell or **×** to close a shell.
 **Initial** opens the shared interpreter with a typed command prompt.
@@ -193,18 +193,18 @@ read the welcome passages, or try the Pro and Elite previews. The terminal
 reader links to the original Nietzsche Family Circus. The palette uses the
 same level copy and Stripe guide as the desktop.
 
-Choose **Eternal** in the Terminal header or command palette, or type
-`:eternal` from Files. It opens the configured backend in the current folder.
+Choose **/dev/llm** in the Terminal header or command palette, or type
+`:llm` from Files. It opens the configured agent in the current folder.
+Type `:man /dev/llm` to open the manual from Files or `man yhwh-llm` to read
+the installed manual in a shell.
 Press `Ctrl+?` for shortcuts and key configuration when your terminal sends
 the chord, or use F1 for the key guide. Press `/` at an empty prompt or
 `Ctrl+/` for `/name` and `/place`. A name opens a skill in the editor.
 A place can be an ordinary directory or a Unix prefix.
-Choose **Terminal** to return to the shell while Eternal keeps running.
+Choose **Terminal** to return to the shell while the agent keeps running.
 Alt+Enter maximizes the pane and Alt+W closes the session.
-**Settings → Eternal** sets the backend agent, permissions, and reasoning.
-The defaults are Codex, YOLO mode, and Maximum. Genesis is regular-user
-YOLO and Exodus is root YOLO. Samuel runs Codex under the selected sandbox.
-OS confinement forces read-only Samuel.
+Set `yhwh_backend_agent` in `~/.rc` to select an agent. The native workspace
+defaults to Codex and starts the chosen program with its own configuration.
 **Saved conversations** opens older Shaddai transcripts from the current folder.
 
 The package provides `yhwh-shdi` and `yhwh-shaddai`.

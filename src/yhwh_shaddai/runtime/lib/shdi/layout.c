@@ -1080,7 +1080,7 @@ static const char *terminal_mode_title(TerminalMode mode)
     switch (mode) {
     case SHELL_MODE: return "Terminal";
     case INITIAL_MODE: return "Initial";
-    case ETERNAL_MODE: return "Eternal";
+    case ETERNAL_MODE: return "/dev/llm";
     }
     return "Terminal";
 }
@@ -1223,7 +1223,7 @@ static void terminal_view(App *app)
         if (end - area.x >= 28) {
             x = from_left(app, x, end, y, "Terminal", tab->mode == SHELL_MODE ? heading : bar, "terminal");
             x = from_left(app, x, end, y, "Initial", tab->mode == INITIAL_MODE ? heading : bar, "initial");
-            x = from_left(app, x, end, y, "Eternal", tab->mode == ETERNAL_MODE ? heading : bar, "eternal");
+            x = from_left(app, x, end, y, "/dev/llm", tab->mode == ETERNAL_MODE ? heading : bar, "eternal");
         } else {
             char label[32];
             snprintf(label, sizeof label, "%s ▾", terminal_mode_title(tab->mode));
@@ -1367,7 +1367,7 @@ static void shaddai_footer(App *app)
                           : "j/k Move  Enter Open  / Filter  : Command line  q Quit");
     } else if (tab->focus == TERMINAL) {
         char path[PATH_MAX];
-        snprintf(status, sizeof status, "%s   │   . %s  @  /", tab->mode == ETERNAL_MODE ? "Eternal   F1 Help"
+        snprintf(status, sizeof status, "%s   │   . %s  @  /", tab->mode == ETERNAL_MODE ? "/dev/llm   F1 Help"
                  : "Alt+Shift+T New shell", compact_path(tab->browser.cwd, end - 25, path));
     } else if (tab->document.view == READING) {
         snprintf(status, sizeof status, "Reading   Esc Back");

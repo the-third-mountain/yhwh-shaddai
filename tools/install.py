@@ -22,7 +22,7 @@ def install(action: str, prefix: Path) -> None:
     with (prefix / ".yhwh-python-install.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         links = [Path("bin") / name for name in project["scripts"]]
-        links += [Path("share/man/man1") / item.name for item in (root / "share/man/man1").glob("*")]
+        links += [item.relative_to(root) for item in (root / "share/man").glob("man[1-9]/*") if item.is_file()]
         if action == "uninstall":
             if python.is_file():
                 subprocess.run([python, "-m", "pip", "uninstall", "-y", project["name"]], check=True)

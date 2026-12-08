@@ -233,6 +233,20 @@ class WorkspaceKeys(unittest.TestCase):
         terminal.send(b"\x1b")
         terminal.finish()
 
+    def test_llm_pane_and_manual_use_the_device_name(self):
+        note = "Scholars believe the name arose from a defective spelling of אל עלם."
+        for launcher in (LAUNCHER, SHADDAI):
+            with self.subTest(launcher=launcher.name):
+                terminal = self.launch(launcher=launcher)
+                terminal.send(b"\x1b[B:man /dev/llm\r")
+                terminal.wait_for(lambda rows: shows(rows, "Man /dev/llm") and shows(rows, note))
+                terminal.send(b"\x1b")
+                terminal.wait_for(lambda rows: not shows(rows, "Man /dev/llm"))
+                terminal.send(b":llm\r")
+                rows = terminal.wait_for(lambda rows: shows(rows, "Start a new session") and shows(rows, "/dev/llm"))
+                self.assertFalse(shows(rows, "Eternal"))
+                terminal.finish()
+
     def test_resize_focus_and_cycle_terminal(self):
         terminal = self.launch("yhwh_shell=/bin/sh\n")
         terminal.send(b"\x1b[B\r")  # Down selects the file, Enter opens it.
