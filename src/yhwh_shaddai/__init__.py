@@ -15,7 +15,23 @@ __version__ = "0.1.0"
 RUNTIME = Path(__file__).resolve().parent / "runtime"
 
 
-def _build(cache: Path) -> Path:
+def _wants_pixels(args: list[str]) -> bool:
+    options = args[:args.index("--")] if "--" in args else args
+    if "--drm" in options or "--ppm" in options:
+        return True
+    if "--text" in options or "--smooth" in options:
+        return False
+    for stream in (0, 1):
+        try:
+            number = os.ttyname(stream).removeprefix("/dev/tty")
+            if number.isdecimal() and int(number) > 0:
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def _build(cache: Path, args: list[str]) -> Path:
     source = RUNTIME / "lib" / "shdi"
     make = shlex.split(os.environ.get("MAKE", "make"))
     compiler = shlex.split(os.environ.get("CC", "cc"))
@@ -30,6 +46,20 @@ def _build(cache: Path) -> Path:
             digest.update(filename.read_bytes())
     build = cache / digest.hexdigest()[:20]
     command = [*make, "--no-print-directory", "-s", "-C", str(source), f"BUILD={build}", "program"]
+    pkg_config = shlex.split(os.environ.get("PKG_CONFIG", "pkg-config"))
+    if (_wants_pixels(args) and os.environ.get("SHDI_RASTER", "auto") == "auto"
+            and Path("/etc/NIXOS").exists() and shutil.which("nix-shell")):
+        have_freetype = pkg_config and shutil.which(pkg_config[0]) and subprocess.run(
+            [*pkg_config, "--exists", "freetype2"], check=False
+        ).returncode == 0
+        if not have_freetype:
+            nix_command = shlex.join([*command[:-1], "SHDI_RASTER=1", command[-1]])
+            result = subprocess.run(
+                ["nix-shell", str(source / "shell.nix"), "--run", nix_command],
+                check=False, stdout=subprocess.PIPE, text=True,
+            )
+            if result.returncode == 0:
+                return Path(result.stdout.strip())
     result = subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True)
     return Path(result.stdout.strip())
 
@@ -64,7 +94,7 @@ def run(client: str, args: list[str] | None = None) -> int:
     try:
         if os.name != "posix":
             raise RuntimeError("The native terminal workspace requires a Unix host.")
-        program = Path(os.environ["YHWH_SHADDAI_NATIVE"]) if os.environ.get("YHWH_SHADDAI_NATIVE") else _build(cache)
+        program = Path(os.environ["YHWH_SHADDAI_NATIVE"]) if os.environ.get("YHWH_SHADDAI_NATIVE") else _build(cache, args)
         environment = {
             **os.environ,
             "YHWH_RUNTIME_ROOT": str(RUNTIME),
