@@ -27,13 +27,12 @@ directory set by `yhwh_recordings_directory`.
 
 ## Shared shell startup
 
-Both clients source `~/.bashrc`, then `~/.bshrc`, followed by YHWH prefix
-profiles and Bash rc files, from system to user to directory scope. A file
-named by `YHWH_RC` or passed with `--rc FILE` is sourced last. The same
-files can define aliases and functions for the embedded Bash. The app
-reads `yhwh_` variables and the `yhwh_keys` Bash array, including values
-computed at startup. Put preferences needed by the app before an
-interactive-only guard in `~/.bashrc`, or in `~/.bshrc`.
+Put shared shell settings and keybindings in `~/.rc`. Run `yhwh rc --rc-only`
+to create the managed link to `~/.global/etc/rc`. Both clients read the host
+Bash startup files and active prefix profiles before `~/.rc`. They source
+an additional `YHWH_RC` or `--rc FILE` last. These files can define aliases
+and functions for the embedded Bash. The app reads `yhwh_` variables and
+the `yhwh_keys` Bash array, including values computed at startup.
 
 ```bash
 yhwh_theme=light

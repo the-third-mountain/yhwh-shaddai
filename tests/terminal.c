@@ -90,7 +90,7 @@ static void terminal_shell(const char *directory)
     static const char input[] = "printf '@%s@\\n' \"$PWD\"\r";
     ShdiTerminal *terminal = shdi_terminal_open(directory, "bash", 10, 80);
     assert(terminal);
-    wait_for_text(terminal, L"both-rc-files-profile-shared:shaddai:42");
+    wait_for_text(terminal, L"both-rc-files-profile-home-shared:shaddai:42");
     assert(shdi_terminal_chdir(terminal, "/"));
     for (int attempt = 0; attempt < 100 && strcmp(shdi_terminal_cwd(terminal), "/") != 0; ++attempt)
         drain(terminal);

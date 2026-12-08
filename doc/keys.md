@@ -1,7 +1,7 @@
 # Keyboard bindings are files
 
 The desktop, Three and Shaddai clients read bindings from ordinary prefix directories.
-The default shell prefix is `~/.yhwh`. The existing app configuration lives in
+The default shell prefix is `~/.global`. The existing app configuration lives in
 `${XDG_CONFIG_HOME:-~/.config}/yhwh`; `YHWH_CONFIG_HOME` can select another location.
 The app inherits its shipped bindings directly. An empty file in the user's `etc/keys`
 disables an inherited binding. Existing custom files retain priority. Unmodified copies
@@ -12,10 +12,10 @@ The layers, from least to most specific, are:
 1. Shipped `etc/keys`.
 2. `/etc/yhwh/etc/keys` (`YHWH_SYSTEM_CONFIG` selects another system prefix).
 3. `~/.config/yhwh/etc/keys`.
-4. `~/.yhwh/etc/keys` or the prefix selected by `YHWH_USER_PREFIX`.
+4. `~/.global/etc/keys` or the prefix selected by `YHWH_USER_PREFIX`.
 5. Each existing ancestor `.yhwh/etc/keys`, starting at `/` and ending at the
    current directory. A deeper directory overrides its ancestors.
-6. Key directives in `~/.bshrc`. A later line for the same chord wins.
+6. Key directives in `~/.rc`. A later line for the same chord wins.
 
 No directory is created in a browsed project. A `.yhwh` prefix is optional.
 Tab changes and directory navigation select the corresponding configuration.
@@ -112,7 +112,7 @@ you can enter in a text editor.
 ```
 
 El, Benammon, Shdi, and Shaddai also read a Bash array from the same
-`~/.bshrc` file. Put one quoted binding per line. Literal rows work when
+`~/.rc` file. Put one quoted binding per line. Literal rows work when
 an interface reads the file directly, and the same array is available to
 shell functions after sourcing the file.
 
@@ -163,7 +163,7 @@ files and this reusable conversion are the configuration.
 ## Prefix shell configuration
 
 Every prefix can contain `etc/profile`, a normal Bash source file. It runs
-before the scoped `rc` and Three's visual settings. In `~/.bshrc`, `yhwh_`
+before the scoped `rc` and Three's visual settings. In `~/.rc`, `yhwh_`
 assignments set initial app values, and `# yhwh-key` directives bind actions.
 The app reads assignments in a noninteractive Bash with `YHWH_CONFIG_ONLY=1`.
 Prefix and directory settings can refine those defaults. Profile variables can
@@ -180,28 +180,18 @@ The effective layout variables select those paths beneath each active prefix.
 Profiles execute with `YHWH_PREFIX` set to their prefix; legacy relative asset
 paths retain their previous base-directory behavior. `etc/profile` and legacy
 rc files follow the existing owner/permissions rules for shell configuration.
-On Unix, desktop and Shaddai start Bash by default. New tabs source
-`~/.bashrc`, then `~/.bshrc`, then prefix profiles, prefix bashrc files, and
-completion files in hierarchy order. If `.bshrc` used to source `.bashrc`, remove
-the duplicate source line. `YHWH_NO_SHELL_RC=1` skips both home files.
-Set `yhwh_home_rc=no` in the launch environment or a prefix profile to skip
-the host rc while keeping `.bshrc`. `YHWH_SHELL` selects a different shell.
+The Unix workspaces load the host Bash startup files and the active prefix
+profiles, Bash rc files, and completion files before sourcing `~/.rc`.
+`YHWH_NO_SHELL_RC=1` skips home shell startup. Set `yhwh_home_rc=no` in the
+launch environment or a prefix profile to skip the host Bash startup and
+keep the shared configuration. `YHWH_SHELL` selects a different shell.
 Windows defaults to PowerShell. The Initial lists active aliases, shell functions,
 builtins and executable programs on PATH.
 Bash-specific prefix completions are loaded only in Bash.
 
-**Manage ~/.bshrc** in the command palette and the Initial’s **--prefix** menu
-installs and refreshes the managed shell setup. It adds the launcher and user
-prefix to PATH, registers Bash or Zsh completion, and offers `getat` and
-`setat`. **Connect shell startup** adds a guarded source line. To connect it
-by hand, put this line anywhere in `~/.bashrc` or `~/.zshrc`:
-
-```sh
-. "$HOME/.bshrc"
-```
-
-`yhwh rc --bshrc-only` installs the block from the command line. User commands
-and keyboard directives outside the block are preserved.
+Run `yhwh rc --rc-only` to set up the shared `~/.rc` link to `~/.global/etc/rc`.
+Run `yhwh rc` to connect the host shell startup files to it. Your own shell
+commands and keyboard directives belong in `~/.rc`.
 
 The desktop Settings editor and Shaddai’s shared settings write ordinary shell
 assignments under the app configuration directory in `etc/settings.d`. The global
@@ -284,4 +274,4 @@ Browser modules need a graphical JavaScript host. Obsidian uses the same
 numbered shortcuts within its current document tab group and its own dividers
 for resizing. Open **YHWH Hotkeys** in the command palette or YHWH plugin
 settings to configure supported actions. Linux and macOS use `yhwh` on PATH
-to edit `~/.bshrc`. Mobile Obsidian writes `.bshrc` at the vault root.
+to edit `~/.rc`. Mobile Obsidian writes `.bshrc` at the vault root.

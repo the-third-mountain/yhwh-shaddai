@@ -37,6 +37,10 @@ class NativeTerminalTests(unittest.TestCase):
             scope = work / ".yhwh/etc"
             scope.mkdir(parents=True)
             (scope / "profile").write_text('SHDI_TEST_PROFILE+=-profile\n')
+            canonical_rc = work / ".global/etc/rc"
+            canonical_rc.parent.mkdir(parents=True)
+            canonical_rc.write_text('export SHDI_TEST_PROFILE+="-home"\n')
+            (work / ".rc").symlink_to(canonical_rc.relative_to(work))
             (work / "shared rc").write_text('PS1="$SHDI_TEST_PROFILE-shared:$TERM_PROGRAM:$YHWH_TAB "\n')
             env = {**os.environ, "HOME": str(work), "XDG_CONFIG_HOME": str(work / ".config"),
                    "YHWH_RUNTIME_ROOT": str(ROOT), "XDG_RUNTIME_DIR": str(work),
@@ -50,7 +54,7 @@ class NativeTerminalTests(unittest.TestCase):
     def test_ansi_colors_utf8_scrollback_and_alternate_screen(self):
         self.run_terminal("screen")
 
-    def test_bash_sources_both_rc_files_and_follows_files_navigation(self):
+    def test_bash_sources_home_rc_and_follows_files_navigation(self):
         self.run_terminal("shell")
 
     def test_successful_fullscreen_program_exit(self):

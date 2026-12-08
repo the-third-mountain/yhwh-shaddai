@@ -176,8 +176,8 @@ for a command line. Tab completes names and paths in commands such as `:open`,
 or `:settings` for workspace controls. In the editor, `:w` saves, `:q` closes
 the tab, and `:wq` saves and closes. `:!COMMAND` runs in
 the embedded shell, so aliases, functions and exports remain in that shell.
-Bash reads `~/.bashrc`, `~/.bshrc`, and the Root Enterprise setup when
-available. If a shell shortcut changes directory, Files follows it. Browsing
+Bash reads `~/.rc`, the host's Bash startup files, and the Root Enterprise
+setup when available. If a shell shortcut changes directory, Files follows it. Browsing
 to a folder in Files updates Bash at its prompt.
 The **--prefix** menu opens the
 real `bin`, `lib`, `etc`, `etc/profile`, and `~/.bashrc`, or prints
@@ -209,9 +209,9 @@ OS confinement forces read-only Samuel.
 
 The package provides `yhwh-shdi` and `yhwh-shaddai`.
 
-Both native clients source `~/.bashrc`, `~/.bshrc`, and Bash rc files
-in YHWH prefixes. Put workspace preferences and keybindings in those files
-with your ordinary shell aliases, functions, and exports. Use `YHWH_RC`
+Both native clients read shared settings from `~/.rc`, which links to
+`~/.global/etc/rc` in a managed setup. Put workspace preferences and keybindings
+there with your ordinary shell aliases, functions, and exports. Use `YHWH_RC`
 or `--rc FILE` to source one more shared file. Use F5 to reload workspace
 settings. See [shared shell startup](../src/yhwh_shaddai/runtime/lib/shdi/README.md#shared-shell-startup)
 for sources, precedence, and examples.
