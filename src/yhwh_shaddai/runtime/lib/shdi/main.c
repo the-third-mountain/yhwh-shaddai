@@ -218,7 +218,7 @@ static Tab *tab_new(App *app, const char *cwd)
     if (tab->terminal && shdi_config_bool(&tab->config, "shell_first", false)) {
         tab->focus = tab->recent[0] = TERMINAL;
         tab->recent[2] = DOCUMENT;
-    } else if (app->shaddai && tab->files) {
+    } else if (tab->files) {
         tab->focus = tab->recent[0] = FILES;
         tab->recent[1] = DOCUMENT;
     }
@@ -1986,9 +1986,7 @@ static void keyboard(App *app, const Input *input)
     if (!binding || !equal(binding->action, "off")) {
         const char *legacy = NULL;
         if (app->shaddai) {
-            if (equal(input->combo, "f3")) legacy = "toggle-files";
-            else if (equal(input->combo, "f4")) legacy = "toggle-terminal";
-            else if (equal(input->combo, "alt/x")) legacy = "run-command";
+            if (equal(input->combo, "alt/x")) legacy = "run-command";
             else if (equal(input->combo, "alt/w")) legacy = "close-program";
             else if (equal(input->combo, "alt/shift/t")) legacy = "new-shell";
             else if (tab->focus == TERMINAL && equal(input->combo, "alt/bracketleft")) legacy = "shell-previous";

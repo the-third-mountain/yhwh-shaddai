@@ -13,7 +13,8 @@ action's name, choose with the arrow keys, and press Enter. **Ctrl+,** opens
 Settings. **F10**, **Ctrl+Q**, or **Quit** in the header exits Baal. In
 Files, `q` and `:quit` also work.
 
-- **Files.** Use the arrow keys or `h/j/k/l` to browse, Enter to open a file or
+- **Files.** Starting in a directory focuses Files when it is visible, with
+  `shell_first` taking precedence. Use the arrow keys or `h/j/k/l` to browse, Enter to open a file or
   enter a directory, Space to unfold a folder, and `/` to filter the listing.
   Choose **Files: Icon view** or **Files: List view** from Commands. Ctrl+A selects visible
   files and folders. Enter opens a multiple selection in separate tabs.

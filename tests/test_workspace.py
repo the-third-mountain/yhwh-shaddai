@@ -144,18 +144,28 @@ class WorkspaceKeys(unittest.TestCase):
 
     def test_resize_focus_and_cycle_terminal(self):
         terminal = self.launch("yhwh_shell=/bin/sh\n")
-        rows = terminal.wait_for(lambda rows: "│" in rows[5])
+        terminal.send(b"\x1b[B\r")  # Down selects the file, Enter opens it.
+        terminal.wait_for(lambda rows: shows(rows, "# Alpha"))
+
+        terminal.send(b"\x1bOR")  # F3 toggles Files even without modified keys.
+        terminal.wait_for(lambda rows: 0 <= rows[5].rfind("│") < 10)
+        terminal.send(b"\x1bOR")
+        rows = terminal.wait_for(lambda rows: rows[5].rfind("│") > 10)
         divider = rows[5].rfind("│")
         terminal.send(b"\x1b[108;4u")  # Alt+Shift+L
         terminal.wait_for(lambda rows: rows[5].rfind("│") > divider)
 
-        terminal.send(b"\x1b[17~")  # F6 wraps from the document to Files.
+        terminal.send(b"\x1b[50;7u")  # Ctrl+Alt+2 gives Files keyboard focus.
         terminal.wait_for(lambda rows: shows(rows[12:-1], "▏"))
         terminal.send(b"\x1b[17~")  # The terminal follows Files in the GUI.
         split = terminal_row(terminal.wait_for(lambda rows: terminal_row(rows) > 0))
         terminal.send(b"\x02")  # Ctrl+B maximizes the split terminal.
         terminal.wait_for(lambda rows: 0 <= terminal_row(rows) < split)
         terminal.send(b"\x02")
+        terminal.wait_for(lambda rows: terminal_row(rows) < 0)
+        terminal.send(b"\x1bOS")  # F4 toggles the split terminal from any pane.
+        terminal.wait_for(lambda rows: terminal_row(rows) > 0)
+        terminal.send(b"\x1bOS")
         terminal.wait_for(lambda rows: terminal_row(rows) < 0)
         terminal.finish()
 
