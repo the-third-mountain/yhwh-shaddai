@@ -36,9 +36,9 @@ class LayoutTests(unittest.TestCase):
         with TemporaryDirectory(prefix="shaddai-files-test.") as directory:
             terminal = Terminal(Path(directory), launcher=SHADDAI)
             self.addCleanup(terminal.close)
-            rows = terminal.wait_for(lambda rows: "Shaddai" in rows[0] and "↗" in rows[2]
+            rows = terminal.wait_for(lambda rows: "Shaddai" in rows[0] and "-l" in rows[2]
                                      and shows(rows, "alpha-note.md"))
-            column = rows[2].index("↗") + 1
+            column = rows[2].index("-l") + 1
             terminal.send(f"\x1b[<0;{column};3M\x1b[<0;{column};3m".encode())
             terminal.wait_for(lambda rows: shows(rows, "Places") and shows(rows, "Workspace"))
             terminal.send(b"j")

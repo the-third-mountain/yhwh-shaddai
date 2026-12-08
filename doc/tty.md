@@ -28,6 +28,8 @@ and separate PTY. F4 still opens **/dev/tty**.
   welcome pane and routes Up, Down, and paging keys to Files. The
   `shell_first` setting takes precedence in both layouts. Use the arrow keys or `h/j/k/l` to browse, Enter to open a file or
   enter a directory, Space to unfold a folder, and `/` to filter the listing.
+  Use Ctrl+Z/Ctrl+Y or the arrows beside **/lib** to undo and redo directory
+  navigation across tabs. `-` returns to this tab's previous directory.
   Choose **Files: Icon view** or **Files: List view** from Commands. Ctrl+A selects visible
   files and folders. Enter opens a multiple selection in separate tabs.
   Press `e` to open the selected file in Vim in Files. The built-in editor

@@ -3,6 +3,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -212,8 +213,7 @@ bool browser_start(Browser *browser, const char *cwd)
     browser->cwd = strdup(cwd);
     browser->anchor = strdup(cwd);
     browser->root = strdup("/");
-    return browser->cwd && browser->anchor && browser->root &&
-           strings_add(&browser->history, cwd) && browser_read(browser);
+    return browser->cwd && browser->anchor && browser->root && browser_read(browser);
 }
 
 void browser_close(Browser *browser)
@@ -222,12 +222,12 @@ void browser_close(Browser *browser)
     free(browser->anchor);
     free(browser->root);
     strings_clear(&browser->expanded);
-    strings_clear(&browser->history);
     free_entries(browser);
 }
 
-static bool go(Browser *browser, const char *path)
+bool browser_go(Browser *browser, const char *path)
 {
+    if (!strcmp(browser->cwd, path)) return true;
     char *next = strdup(path);
     if (!next)
         return false;
@@ -250,29 +250,49 @@ static bool go(Browser *browser, const char *path)
     return true;
 }
 
-bool browser_go(Browser *browser, const char *path)
+static void free_location(LocationChange *entry)
 {
-    if (!strcmp(browser->cwd, path))
-        return true;
-    if (!go(browser, path))
-        return false;
-    while (browser->history.count > browser->history_at + 1)
-        free(browser->history.items[--browser->history.count]);
-    if (strings_add(&browser->history, browser->cwd))
-        browser->history_at = browser->history.count - 1;
-    return true;
+    free(entry->before);
+    free(entry->after);
 }
 
-bool browser_history(Browser *browser, int direction)
+void location_history_record(LocationHistory *history, unsigned long tab, char *before, const char *after)
 {
-    if ((direction < 0 && !browser->history_at) ||
-        (direction > 0 && browser->history_at + 1 >= browser->history.count))
-        return false;
-    size_t item = direction < 0 ? browser->history_at - 1 : browser->history_at + 1;
-    if (!go(browser, browser->history.items[item]))
-        return false;
-    browser->history_at = item;
-    return true;
+    if (!before) return;
+    char *next = strcmp(before, after) ? strdup(after) : NULL;
+    if (!next) { free(before); return; }
+    if (history->cursor == history->capacity) {
+        if (history->capacity > SIZE_MAX / 2 / sizeof *history->entries) { free(before); free(next); return; }
+        size_t capacity = history->capacity ? history->capacity * 2 : 16;
+        LocationChange *entries = realloc(history->entries, capacity * sizeof *entries);
+        if (!entries) { free(before); free(next); return; }
+        history->entries = entries;
+        history->capacity = capacity;
+    }
+    while (history->count > history->cursor) free_location(&history->entries[--history->count]);
+    history->entries[history->count++] = (LocationChange){tab, before, next};
+    history->cursor = history->count;
+}
+
+void location_history_remove_tab(LocationHistory *history, unsigned long tab)
+{
+    size_t kept = 0, cursor = 0;
+    for (size_t i = 0; i < history->count; ++i) {
+        if (history->entries[i].tab == tab) free_location(&history->entries[i]);
+        else {
+            if (i < history->cursor) ++cursor;
+            history->entries[kept++] = history->entries[i];
+        }
+    }
+    history->count = kept;
+    history->cursor = cursor;
+}
+
+void location_history_clear(LocationHistory *history)
+{
+    for (size_t i = 0; i < history->count; ++i) free_location(&history->entries[i]);
+    free(history->entries);
+    *history = (LocationHistory){0};
 }
 
 bool browser_expand(Browser *browser, size_t index, bool expanded)

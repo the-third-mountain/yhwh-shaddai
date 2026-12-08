@@ -17,12 +17,22 @@ typedef struct {
 
 typedef struct {
     char *cwd, *anchor, *root;
-    Strings expanded, history;
+    Strings expanded;
     Entry *entries;
-    size_t count, capacity, history_at, selection, scroll;
+    size_t count, capacity, selection, scroll;
     bool hidden, icons;
     char filter[256];
 } Browser;
+
+typedef struct {
+    unsigned long tab;
+    char *before, *after;
+} LocationChange;
+
+typedef struct {
+    LocationChange *entries;
+    size_t count, capacity, cursor;
+} LocationHistory;
 
 char *path_join(const char *, const char *);
 char *path_parent(const char *);
@@ -34,8 +44,10 @@ bool browser_start(Browser *, const char *);
 void browser_close(Browser *);
 bool browser_read(Browser *);
 bool browser_go(Browser *, const char *);
-bool browser_history(Browser *, int);
 bool browser_expand(Browser *, size_t, bool);
 Entry *browser_entry(Browser *, size_t);
+void location_history_record(LocationHistory *, unsigned long, char *before, const char *after);
+void location_history_remove_tab(LocationHistory *, unsigned long);
+void location_history_clear(LocationHistory *);
 
 #endif

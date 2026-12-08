@@ -42,7 +42,9 @@ const Action commands[] = {
     {"toggle-focus-area", "Toggle focus area"}, {"location", "Go to location"},
     {"filter", "Filter files"}, {"toggle-hidden", "Show or hide hidden files"},
     {"files-view-icons", "Files: icon view"}, {"files-view-list", "Files: list view"},
-    {"home", "Go to home directory"}, {"anchor-directory", "Go to working bookmark"},
+    {"home", "Go to home directory"}, {"previous-directory", "Go to previous directory"},
+    {"anchor-directory", "Go to working bookmark"},
+    {"undo-interface", "Undo workspace navigation"}, {"redo-interface", "Redo workspace navigation"},
     {"root-directory", "Go to root directory"}, {"anchor-set", "Set working bookmark"},
     {"root-set", "Set Files root"}, {"files-rename", "Rename selected file"},
     {"files-copy", "Copy selected files"}, {"files-cut", "Cut selected files"},
@@ -190,6 +192,7 @@ static void tab_close(Tab *tab)
     document_close(&tab->document);
     shdi_config_free(&tab->config);
     free(tab->shell_sync);
+    free(tab->previous_directory);
     free(tab->search);
     free(tab->preview_path);
     free(tab->preview_text);
@@ -396,12 +399,20 @@ static void queue_cwd(Tab *tab)
     }
 }
 
-static bool go_tab(App *app, Tab *tab, const char *path, bool from_shell)
+static bool go_tab(App *app, Tab *tab, const char *path, bool from_shell, bool record)
 {
+    char *before = strdup(tab->browser.cwd);
     if (!path || !browser_go(&tab->browser, path)) {
+        free(before);
         app_notice(app, "Could not open directory: %s", path ? path : "");
         return false;
     }
+    if (before && !equal(before, tab->browser.cwd)) {
+        free(tab->previous_directory);
+        tab->previous_directory = before;
+        if (record)
+            location_history_record(&app->locations, tab->navigation_id, strdup(before), tab->browser.cwd);
+    } else free(before);
     tab->last_click = -1;
     config_refresh(app, tab);
     if (!from_shell) queue_cwd(tab);
@@ -411,7 +422,24 @@ static bool go_tab(App *app, Tab *tab, const char *path, bool from_shell)
 
 static void go(App *app, const char *path, bool from_shell)
 {
-    go_tab(app, active(app), path, from_shell);
+    go_tab(app, active(app), path, from_shell, true);
+}
+
+static bool replay_location(App *app, bool redo)
+{
+    LocationHistory *history = &app->locations;
+    if (redo ? history->cursor == history->count : !history->cursor) return false;
+    const LocationChange *entry = &history->entries[redo ? history->cursor : history->cursor - 1];
+    for (size_t i = 0; i < app->count; ++i) {
+        Tab *tab = app->tabs[i];
+        if (tab->navigation_id != entry->tab) continue;
+        if (!go_tab(app, tab, redo ? entry->after : entry->before, false, false)) return false;
+        if (redo) ++history->cursor;
+        else --history->cursor;
+        switch_tab(app, i);
+        return true;
+    }
+    return false;
 }
 
 static char *resolve_input(Tab *tab, const char *name)
@@ -661,6 +689,7 @@ static void close_tab(App *app, size_t index, bool force)
     }
     Tab *replacement = app->count == 1 ? tab_new(app, tab->browser.cwd) : NULL;
     if (app->count == 1 && !replacement) return;
+    location_history_remove_tab(&app->locations, tab->navigation_id);
     tab_close(app->recently_closed);
     app->recently_closed = tab;
     if (app->initial_job == tab) app->initial_job = NULL;
@@ -884,7 +913,7 @@ static void service_job(App *app)
         if (tab && app->job_start_directory && app->job_directory[0] == '/' &&
             memchr(app->job_directory, 0, app->job_directory_length) &&
             equal(tab->browser.cwd, app->job_start_directory) && !equal(tab->browser.cwd, app->job_directory))
-            go_tab(app, tab, app->job_directory, false);
+            go_tab(app, tab, app->job_directory, false, true);
         free(app->job_start_directory);
         app->job_start_directory = NULL;
         if (tab && !tab->workspace_shell.output[0] && (!WIFEXITED(status) || WEXITSTATUS(status)))
@@ -967,11 +996,11 @@ static void adjust_split(App *app, bool files, int amount)
     else tab->terminal_height = bounded(tab->terminal_height + amount, 5, app->view.rows > 14 ? app->view.rows - 11 : 5);
 }
 
-static void set_mark(App *app, bool root)
+static void set_mark(App *app, bool root, bool current)
 {
     Browser *browser = &active(app)->browser;
     const Entry *entry = browser_entry(browser, browser->selection);
-    const char *path = entry && entry->directory ? entry->path : browser->cwd;
+    const char *path = !current && entry && entry->directory ? entry->path : browser->cwd;
     char *copy = strdup(path);
     if (!copy) return;
     char **mark = root ? &browser->root : &browser->anchor;
@@ -1204,26 +1233,26 @@ static bool run_action(App *app, const char *id)
     } else if (equal(id, "terminal-interface")) {
         static const Action items[] = {{"terminal", "Terminal"}, {"initial", "Initial"}, {"eternal", "Eternal"}};
         choices(app, "Terminal", items, 3);
-    } else if (equal(id, "history-back") || equal(id, "files-back") || equal(id, "back") || equal(id, "forward")) {
+    } else if (equal(id, "undo-interface") || equal(id, "redo-interface") ||
+               equal(id, "history-back") || equal(id, "files-back") || equal(id, "back") || equal(id, "forward")) {
         if (equal(id, "back") && shdi_content_active_view(active_content(app)) != SHDI_CONTENT_NONE &&
             shdi_content_active_view(active_content(app)) != SHDI_CONTENT_WELCOME &&
             shdi_content_action(active_content(app), "escape")) return true;
-        if (browser_history(browser, equal(id, "forward") ? 1 : -1)) {
-            tab->last_click = -1;
-            config_refresh(app, tab);
-            queue_cwd(tab);
-        }
-        focus(app, FILES);
+        replay_location(app, equal(id, "redo-interface") || equal(id, "forward"));
     } else if (equal(id, "parent")) {
         char *path = path_parent(browser->cwd);
         if (path) go(app, path, false);
         free(path);
         focus(app, FILES);
-    } else if (equal(id, "home") || equal(id, "anchor-directory") || equal(id, "root-directory")) {
-        const char *path = equal(id, "home") ? getenv("HOME") : equal(id, "anchor-directory") ? browser->anchor : browser->root;
+    } else if (equal(id, "home") || equal(id, "anchor-directory") || equal(id, "root-directory") ||
+               equal(id, "previous-directory")) {
+        const char *path = equal(id, "home") ? getenv("HOME") : equal(id, "anchor-directory") ? browser->anchor
+            : equal(id, "previous-directory") ? tab->previous_directory : browser->root;
+        if (!path) { app_notice(app, "No previous directory"); return true; }
         go(app, path, false);
         focus(app, FILES);
-    } else if (equal(id, "anchor-set") || equal(id, "root-set")) set_mark(app, equal(id, "root-set"));
+    } else if (equal(id, "anchor-set") || equal(id, "root-set") || equal(id, "anchor-here"))
+        set_mark(app, equal(id, "root-set"), equal(id, "anchor-here"));
     else if (equal(id, "open-file") || equal(id, "open-directory") || equal(id, "location"))
         prompt(app, equal(id, "open-file") ? "Open file" : "Open directory", id, equal(id, "location") ? browser->cwd : NULL);
     else if (equal(id, "new-file")) new_nameless(app);
@@ -1836,6 +1865,7 @@ static void workspace_submit(App *app, Tab *tab)
     static const char script[] =
         "if [[ -r $YHWH_RUNTIME_ROOT/etc/shell/workspace-rc ]]; then "
         "source \"$YHWH_RUNTIME_ROOT/etc/shell/workspace-rc\" 3>&-; fi\n"
+        "if [[ -n $2 ]]; then OLDPWD=$2; else unset OLDPWD; fi\n"
         "shopt -s expand_aliases\n"
         "yhwh_workspace_find() { if (( $# )); then command rg --files . | command rg -i -- \"$*\"; "
         "else command rg --files .; fi; }\n"
@@ -1846,7 +1876,8 @@ static void workspace_submit(App *app, Tab *tab)
         "  *) builtin eval \"$1\" 3>&-;;\n"
         "esac\n"
         "status=$?; builtin printf '%s\\0' \"$PWD\" >&3; exit \"$status\"";
-    char *argv[] = {"bash", "--noprofile", "--norc", "-c", (char *)script, "yhwh-shell", source, NULL};
+    char *argv[] = {"bash", "--noprofile", "--norc", "-c", (char *)script, "yhwh-shell", source,
+                    tab->previous_directory ? tab->previous_directory : "", NULL};
     if (start_job(app, "Workspace shell", argv, NULL, NULL, tab)) {
         shell->input[0] = '\0';
         shell->cursor = 0;
@@ -2080,6 +2111,9 @@ static void editor_input(App *app, const Input *input)
     if (equal(input->combo, "ctrl/x")) { copy_editor(app); replace_selection(tab); return; }
     if (equal(input->combo, "ctrl/v")) { run_action(app, "terminal-paste"); return; }
     if (equal(input->combo, "ctrl/z")) { document_undo(doc); tab->selection_active = false; return; }
+    if (equal(input->combo, "ctrl/y") || equal(input->combo, "ctrl/shift/z")) {
+        document_redo(doc); tab->selection_active = false; return;
+    }
     if (markdown(doc->path) && (equal(input->combo, "ctrl/b") || equal(input->combo, "ctrl/i"))) {
         bool bold = equal(input->combo, "ctrl/b");
         if (tab->selection_active) {
@@ -2236,6 +2270,8 @@ static bool binding_run(App *app, const struct ShdiBinding *binding, const Input
     if (equal(id, "pass") || equal(id, "off")) return false;
     bool editor = tab->focus == DOCUMENT && tab->document.text && !tab->songs &&
                   shdi_content_active_view(tab->content) == SHDI_CONTENT_NONE && tab->document.view != READING;
+    if (!binding->from_home && (equal(id, "undo-interface") || equal(id, "redo-interface")) &&
+        (editor || tab->focus == TERMINAL || tab->programs[tab->focus])) return false;
     if (editor && markdown(tab->document.path) && equal(id, "cycle-terminal") && equal(input->combo, "ctrl/b") && !binding->from_home)
         return false;
     if (editor && equal(id, "markdown-link") && !markdown(tab->document.path) && !binding->from_home) return false;
@@ -2915,6 +2951,7 @@ static void app_close(App *app)
     free(app->text_clipboard);
     strings_clear(&app->clipboard);
     strings_clear(&app->completions);
+    location_history_clear(&app->locations);
     navigation_close(&app->navigation);
     screen_free(&app->view);
     free(app->font);

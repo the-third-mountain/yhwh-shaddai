@@ -49,7 +49,7 @@ typedef struct {
     bool files, terminal, zoomed, restore_files, restore_terminal, songs;
     int files_width, terminal_height, last_click;
     char *preview_path, *preview_text;
-    char *shell_sync;
+    char *shell_sync, *previous_directory;
     int64_t sync_until;
     int64_t autosave_at;
     uint64_t autosave_revision;
@@ -74,6 +74,7 @@ typedef struct {
     Screen view;
     Palette colors;
     Navigation navigation;
+    LocationHistory locations;
     unsigned long next_tab_id;
     Tab *tabs[TAB_LIMIT], *recently_closed;
     size_t count, current;

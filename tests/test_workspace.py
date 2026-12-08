@@ -169,6 +169,33 @@ class WorkspaceKeys(unittest.TestCase):
                 terminal.wait_for(lambda rows: shows(rows, "handoff") and shows(rows, "Ln 1, Col 1"))
                 terminal.finish()
 
+    def test_workspace_navigation_undo_and_redo_cross_tabs(self):
+        terminal = self.launch()
+        for folder, filename in (("first", "first-marker.txt"), ("second", "second-marker.txt"),
+                                 ("third", "third-marker.txt")):
+            directory = terminal.workspace / folder
+            directory.mkdir()
+            (directory / filename).write_text(filename)
+        terminal.send(b"cd first\r")
+        terminal.wait_for(lambda rows: shows(rows, "first-marker.txt"))
+        terminal.send(b"\x14cd ../second\r")
+        terminal.wait_for(lambda rows: shows(rows, "second-marker.txt"))
+        terminal.send(b"\x1a")
+        terminal.wait_for(lambda rows: shows(rows, "first-marker.txt"))
+        terminal.send(b"\x1a")
+        terminal.wait_for(lambda rows: shows(rows, "alpha-note.md"))
+        terminal.send(b"\x19")
+        terminal.wait_for(lambda rows: shows(rows, "first-marker.txt"))
+        terminal.send(b"\x19")
+        terminal.wait_for(lambda rows: shows(rows, "second-marker.txt"))
+        terminal.send(b"\x1acd ../third\r")
+        terminal.wait_for(lambda rows: shows(rows, "third-marker.txt"))
+        terminal.send(b"\x19pwd\r")  # The new branch replaced the old forward direction.
+        rows = terminal.wait_for(lambda rows: not shows(rows, "Running · /stop") and
+                                 any(row.strip().endswith("/third") for row in rows))
+        self.assertTrue(shows(rows, "third-marker.txt"))
+        terminal.finish()
+
     def test_resize_focus_and_cycle_terminal(self):
         terminal = self.launch("yhwh_shell=/bin/sh\n")
         terminal.send(b"\x1b[B\r")  # Down selects the file, Enter opens it.
@@ -183,7 +210,7 @@ class WorkspaceKeys(unittest.TestCase):
         terminal.wait_for(lambda rows: rows[5].rfind("│") > divider)
 
         terminal.send(b"\x1b[50;7u")  # Ctrl+Alt+2 gives Files keyboard focus.
-        terminal.wait_for(lambda rows: shows(rows[12:-1], "▏"))
+        terminal.wait_for(lambda rows: any(row.index("▏") < 12 for row in rows[5:-1] if "▏" in row))
         terminal.send(b"\x1b[17~")  # The terminal follows Files in the GUI.
         split = terminal_row(terminal.wait_for(lambda rows: terminal_row(rows) > 0))
         terminal.send(b"\x02")  # Ctrl+B maximizes the split terminal.

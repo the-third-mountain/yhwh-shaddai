@@ -161,9 +161,7 @@ static const char *compact_path(const char *path, int width, char buffer[PATH_MA
 static int file_toolbar_height(const App *app)
 {
     Rect files = app->files;
-    if (app->shaddai) return min(1, files.h);
-    if (files.h < 8) return min(3, files.h);
-    return 7;
+    return min(app->shaddai ? 2 : 3, files.h);
 }
 
 static int title_height(const App *app)
@@ -245,7 +243,7 @@ void app_layout(App *app)
     app->term = (Rect){left, top + height - terminal_height, width, terminal_height};
     app->main = (Rect){left, top, width, height - terminal_height};
     const int file_header = file_toolbar_height(app);
-    const int file_footer = app->shaddai && app->files.h >= 5 ? 2 : 1;
+    const int file_footer = 1;
     app->file_rows = (Rect){
         app->files.x + 1, app->files.y + file_header, max(0, app->files.w - 2),
         max(0, app->files.h - file_header - file_footer),
@@ -417,19 +415,28 @@ static void tabs(App *app)
     Palette *p = &app->colors;
     int y = title_height(app), height = tabs_height(app), columns = app->view.cols;
     int left = !app->shaddai && app->view.raster ? max(5, app->rail.w) : app->rail.w;
-    int remaining = columns - left;
     uint32_t surface = sidebar(app);
     Ink shell = ink(p->muted, surface, 0);
     screen_fill(&app->view, (Rect){0, y, columns, height}, shell);
     if (height > 1)
         rule(app, (Rect){0, y + 1, columns, 1}, L'─', ink(p->line, surface, 0));
+    int edge = columns;
+    if (columns - left >= 28) {
+        Ink inactive = ink(p->faint, surface, 0);
+        edge = from_right(app, edge, left + 13, y, "/lib", shell, "palette");
+        bool redo = app->locations.cursor < app->locations.count;
+        bool undo = app->locations.cursor > 0;
+        edge = from_right(app, edge, left + 13, y, "↷", redo ? shell : inactive, redo ? "redo-interface" : NULL);
+        edge = from_right(app, edge, left + 13, y, "↶", undo ? shell : inactive, undo ? "undo-interface" : NULL);
+    }
+    int remaining = edge - left;
     if (remaining < 7) return;
     const int width = bound((remaining - 8) / (int)max(1, (int)app->count), 13, app->shaddai ? 32 : 24);
     const size_t displayed = (size_t)max(1, (remaining - 8) / width);
     size_t first = app->current < displayed ? 0 : app->current + 1 - displayed;
     for (size_t index = first; index < app->count && index - first < displayed; ++index) {
         const char *caption = tab_caption(app, app->tabs[index]);
-        int span = min(width - 1, columns - left - 6);
+        int span = min(width - 1, edge - left - 4);
         if (app->shaddai) span = min(span, screen_width(caption) + (app->tabs[index]->document.modified ? 6 : 4));
         if (span < 4) break;
         bool selected = app->current == index;
@@ -449,9 +456,8 @@ static void tabs(App *app)
     }
     if (app->drag_tab >= 0 && app->drag_target == (int)app->count)
         rule(app, (Rect){left - 1, y, 1, height}, L'▏', ink(p->accent, surface, 0));
-    button(app, left, y, min(4, columns - left - 2), app->shaddai ? "+" : "＋",
+    button(app, left, y, min(4, edge - left), app->shaddai ? "+" : "＋",
            app->shaddai ? ink(p->accent, surface, INK_BOLD) : shell, "new-tab", 0);
-    if (!app->shaddai) button(app, columns - 3, y, 3, ":", shell, "palette", 0);
 }
 
 static void ribbon(App *app)
@@ -477,15 +483,15 @@ static void ribbon(App *app)
     button(app, rail.x, bottom(rail) - 1, rail.w - 1, "etc", muted, "settings", 0);
 }
 
-static void directory_shortcut(App *app, Rect area, const char *symbol, const char *detail,
-                               const char *action)
+static void file_directory_buttons(App *app, int start, int end, int row, Ink ink)
 {
-    Palette *p = &app->colors;
-    if (area.w < 1) return;
-    button(app, area.x, area.y, area.w, symbol, ink(p->file_text, p->file_bg, INK_BOLD), action, 0);
-    if (detail && area.h > 1)
-        centered(app, (Rect){area.x, area.y + 1, area.w, 1}, detail, ink(p->file_muted, p->file_bg, 0));
-    hit(app, area, action, 0);
+    static const Action buttons[] = {
+        {"parent", ".."}, {"home", "~"}, {"root-directory", "/"},
+        {"previous-directory", "-"}, {"anchor-directory", "@"},
+    };
+    for (size_t i = 0; i < sizeof buttons / sizeof *buttons; ++i)
+        start = from_left(app, start, end, row, buttons[i].label, ink, buttons[i].id);
+    from_left(app, start, end, row, "cd", ink, "location");
 }
 
 static void files_view_toolbar(App *app)
@@ -500,53 +506,22 @@ static void files_view_toolbar(App *app)
     Ink action = ink(p->file_accent, p->file_bg, 0);
     Ink pressed = ink(p->file_accent, p->file_selected, 0);
     draw(app, start, y, end - start, "Files", text);
-    int header_right = from_right(app, end, start + 5, y, "⛶", dim, "expand-files");
-    from_right(app, header_right, start + 5, y, "Add name", dim, "add-name");
+    int header_right = from_right(app, end, start + 5, y, "-l", dim, "expand-files");
+    from_right(app, header_right, start + 5, y, "-a", browser->hidden ? pressed : dim, "toggle-hidden");
+    if (area.h > 1) file_directory_buttons(app, start, end, ++y, action);
     if (area.h < 3) return;
 
-    y++;
-    if (area.h >= 8) ++y;
-    int nav_right = from_right(app, end, start + 9, y, "Places", action, "places");
-    int nav_left = start;
-    nav_left += button(app, nav_left, y, min(2, nav_right - nav_left), "←", dim, "files-back", 0);
-    nav_left += button(app, nav_left, y, min(2, nav_right - nav_left), "→", dim, "forward", 0);
-    nav_left += button(app, nav_left, y, min(2, nav_right - nav_left), "↑", dim, "parent", 0);
-    if (nav_left < nav_right) {
-        char path[PATH_MAX];
-        Ink field = ink(p->file_text, paper(app), 0);
-        screen_fill(&app->view, (Rect){nav_left, y, nav_right - nav_left, 1}, field);
-        draw(app, nav_left, y, 1, "·", ink(p->file_accent, field.bg, 0));
-        ellipsis(app, nav_left + 2, y, nav_right - nav_left - 2,
-            compact_path(browser->cwd, nav_right - nav_left - 2, path), field);
-        hit(app, (Rect){nav_left, y, nav_right - nav_left, 1}, "location", 0);
-    }
-    if (area.h < 8 || end - start < 8) return;
-
-    y++;
-    int third = max(1, (end - start - 3) / 3);
-    const char *home = getenv("HOME");
-    const char *root = browser->root;
-    const char *anchor = browser->anchor;
-    directory_shortcut(app, (Rect){start, y, third, 2}, "~", home ? path_leaf(home) : "",
-                       "home");
-    directory_shortcut(app, (Rect){start + third, y, third, 2}, "@", anchor ? path_leaf(anchor) : "",
-                       "anchor-directory");
-    const char *root_label = root && strcmp(root, "/") == 0 ? "/" : root ? path_leaf(root) : "/";
-    directory_shortcut(app, (Rect){start + third * 2, y, third, 2}, "/", root_label, "root-directory");
-    button(app, end - 3, y, 3, "…", dim, "directory-actions", 0);
-
-    y += 3;
-    int filter_right = end - 7;
+    ++y;
+    int filter_right = end - 6;
     Ink filter = ink(browser->filter[0] ? p->file_text : p->file_muted, paper(app), 0);
     if (filter_right > start) {
         screen_fill(&app->view, (Rect){start, y, filter_right - start, 1}, filter);
         draw(app, start + 1, y, filter_right - start - 1,
-             browser->filter[0] ? browser->filter : "Filter files…", filter);
+             browser->filter[0] ? browser->filter : "find | grep", filter);
         hit(app, (Rect){start, y, filter_right - start, 1}, "filter", 0);
     }
-    button(app, end - 7, y, 2, "▦", browser->icons ? pressed : dim, "files-view-icons", 0);
-    button(app, end - 5, y, 2, "☰", browser->icons ? dim : pressed, "files-view-list", 0);
-    button(app, end - 3, y, 3, "◉", browser->hidden ? pressed : dim, "toggle-hidden", 0);
+    button(app, filter_right, y, 6, browser->icons ? "| icon" : "| list", dim,
+           browser->icons ? "files-view-list" : "files-view-icons", 0);
 }
 
 static void shaddai_file_toolbar(App *app)
@@ -559,41 +534,20 @@ static void shaddai_file_toolbar(App *app)
     Ink current = tab->focus == FILES ? ink(p->text, p->selected, INK_BOLD) : plain;
     screen_fill(&app->view, (Rect){area.x, y, area.w, 1}, plain);
     int x = from_left(app, area.x, edge, y, "Files", current, "focus-files");
-    x = from_left(app, x, edge, y, "‹", plain, "files-back");
-    x = from_left(app, x, edge, y, "›", plain, "forward");
-    x = from_left(app, x, edge, y, tab->expanded == FILES ? "↙" : "↗", accent, "expand-files");
-    const char *name = path_leaf(tab->browser.cwd);
-    char path[PATH_MAX];
-    if (tab->expanded == FILES) name = compact_path(tab->browser.cwd, edge - x, path);
-    if (!*name) name = "/";
-    int painted = ellipsis(app, x + 1, y, edge - x - 1, name, plain);
-    hit(app, (Rect){x, y, painted + 1, 1}, "location", 0);
+    x = from_left(app, x, edge, y, "-a", tab->browser.hidden ? accent : plain, "toggle-hidden");
+    from_left(app, x, edge, y, "-l", accent, "expand-files");
+    if (area.h > 1) file_directory_buttons(app, area.x + 1, edge, y + 1, plain);
 }
 
 static void shaddai_file_footer(App *app)
 {
-    const Browser *browser = &active(app)->browser;
     const Palette *p = &app->colors;
     Rect area = app->files;
-    int y = bottom(area) - 2;
-    if (area.h < 5 || area.w < 10) return;
+    int y = bottom(area) - 1;
+    if (area.h < 4 || area.w < 8) return;
     Ink base = ink(p->muted, p->panel, 0), heading = ink(p->accent, p->panel, INK_BOLD);
-    screen_fill(&app->view, (Rect){area.x, y, area.w, 2}, base);
-    int end = from_right(app, right(area) - 1, area.x + 11, y, "Add name", heading, "add-name");
-    end = from_right(app, end, area.x + 7, y, "…", base, "directory-actions");
-    const char *home = getenv("HOME");
-    const char *paths[] = {home, browser->anchor, browser->root};
-    static const Action links[] = {{"home", "~"}, {"anchor-directory", "@"}, {"root-directory", "/"}};
-    int span = (end - area.x) / 3;
-    for (size_t i = 0; i < sizeof links / sizeof *links; ++i) {
-        int x = area.x + (int)i * span;
-        button(app, x, y, span, links[i].label, heading, links[i].id, 0);
-        const char *name = paths[i] ? path_leaf(paths[i]) : "";
-        if (paths[i] && !*name) name = "/";
-        if (screen_width(name) > span) ellipsis(app, x, y + 1, span, name, base);
-        else centered(app, (Rect){x, y + 1, span, 1}, name, base);
-        hit(app, (Rect){x, y + 1, span, 1}, links[i].id, 0);
-    }
+    screen_fill(&app->view, (Rect){area.x, y, area.w, 1}, base);
+    from_right(app, right(area) - 1, area.x, y, "Set @", heading, "anchor-here");
 }
 
 static void cache_file_preview(Tab *tab, const Entry *entry)
@@ -756,7 +710,7 @@ static void files_view(App *app)
         snprintf(count, sizeof(count), "%zu %s", items, items == 1 ? "item" : "items");
         Ink footer = ink(p->file_muted, p->file_bg, 0);
         draw(app, area.x + 2, bottom(area) - 1, area.w - 5, count, footer);
-        from_right(app, right(area) - 1, area.x + 3, bottom(area) - 1, "↻", footer, "refresh");
+        from_right(app, right(area) - 1, area.x + 3, bottom(area) - 1, "Set @", footer, "anchor-here");
     }
     if (right(area) < app->view.cols) {
         const uint32_t color = app->drag == 1 ? p->file_accent : p->file_line;
@@ -1006,6 +960,8 @@ static void workspace_shell(App *app, Rect body, struct shdi_content *content)
         do { ++start; } while (start < cursor && ((unsigned char)shell->input[start] & 0xc0) == 0x80);
     }
     draw(app, x + 2, prompt_row, max(0, width - 2), shell->input + start, ink(p->text, p->bg, 0));
+    if (app->workspace_job == tab && width > 25 && screen_width(shell->input + start) < width - 20)
+        draw(app, right(body) - 17, prompt_row, 16, "Running · /stop", ink(p->muted, p->bg, 0));
     if (tab->focus == DOCUMENT && app->overlay == CLOSED) {
         app->view.cursor = true;
         app->view.cursor_x = min(right(body) - 1, x + 2 + (int)document_width(shell->input + start, cursor - start));
