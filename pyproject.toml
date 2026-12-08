@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yhwh-shaddai"
+version = "0.1.0"
+description = "Shaddai, the graphical YHWH layout for a terminal"
+readme = "README.md"
+requires-python = ">=3.11"
+
+[project.scripts]
+yhwh-shaddai = "yhwh_shaddai:main"
+shaddai = "yhwh_shaddai:main"
+shdi = "yhwh_shaddai:main"
+
+[tool.setuptools]
+include-package-data = false
+packages = ["yhwh_shaddai"]
+package-dir = {"" = "src"}
+
+[tool.setuptools.package-data]
+yhwh_shaddai = ["runtime/**/*"]
+
+[tool.setuptools.data-files]
+"share/man/man1" = ["share/man/man1/yhwh-shaddai.1"]
