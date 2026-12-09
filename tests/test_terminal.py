@@ -57,6 +57,48 @@ class NativeTerminalTests(unittest.TestCase):
     def test_bash_sources_home_rc_and_follows_files_navigation(self):
         self.run_terminal("shell")
 
+    def test_bash_can_bootstrap_root_without_loading_home_startup(self):
+        with TemporaryDirectory(dir=self.directory) as name:
+            home = Path(name)
+            root = home / "root"
+            helper = root / "lib/bash/root-init.sh"
+            helper.parent.mkdir(parents=True)
+            helper.write_text('TRACK+=root\nrefresh_prefixes() { :; }\n')
+            startup = root / "etc/bashrc"
+            startup.parent.mkdir()
+            startup.write_text('TRACK+=host\n__yhwh_bshrc_loaded=1\n. "$HOME/root/lib/bash/root-init.sh"\n')
+            (home / ".bashrc").symlink_to(startup)
+            (home / ".bshrc").write_text('TRACK+=legacy\n')
+            old = home / "src/root/etc/bashrc"
+            old.parent.mkdir(parents=True)
+            old.write_text('TRACK+=old\n')
+            env = {
+                "HOME": str(home), "PATH": os.environ["PATH"], "TERM": "xterm",
+                "ROOT": str(home / "src/root"),
+                "YHWH_SHELL_LIB": str(ROOT / "lib/yhwh/session"), "HISTFILE": "/dev/null",
+            }
+
+            def check_startup(host, track):
+                result = subprocess.run(
+                    ["bash", "--rcfile", ROOT / "etc/shell/bashrc", "-ic", 'printf "%s" "$TRACK"'],
+                    cwd=home, env={**env, "yhwh_home_rc": host}, capture_output=True,
+                    text=True, check=True, timeout=10,
+                )
+                self.assertEqual(result.stdout, track, result.stderr)
+
+            with self.subTest(layout="root with a bootstrap"):
+                check_startup("no", "legacyroot")
+                check_startup("yes", "hostroot")
+
+            with self.subTest(layout="home dispatcher without a bootstrap"):
+                helper.unlink()
+                repo = home / "src/exec/etc/bashrc"
+                repo.parent.mkdir(parents=True)
+                repo.write_text('TRACK+=repo\n')
+                startup.write_text('. "$HOME/src/exec/etc/bashrc"\n')
+                check_startup("no", "legacyold")
+                check_startup("yes", "repolegacyold")
+
     def test_successful_fullscreen_program_exit(self):
         self.run_terminal("program-exit")
 
