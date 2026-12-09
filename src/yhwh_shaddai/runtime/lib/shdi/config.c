@@ -302,13 +302,36 @@ static FILE *open_text(const char *path, bool require_trusted)
     return NULL;
 }
 
-static bool read_key(struct ShdiConfig *layer, const char *path, const char *combo)
+static bool retired_layout_key(FILE *file, const char *path, const char *relative)
+{
+    static const char *const retired[][2] = {
+        {"ctrl/d.js", "expand-files"}, {"ctrl/shift/e.js", "toggle-files"},
+        {"alt/shift/up.js", "terminal-grow"}, {"alt/shift/down.js", "terminal-shrink"},
+        {"alt/shift/right.js", "files-grow"}, {"alt/shift/left.js", "files-shrink"},
+    };
+    for (size_t i = 0; i < sizeof retired / sizeof retired[0]; i++) {
+        if (strcmp(relative, retired[i][0])) continue;
+        struct stat info;
+        if (lstat(path, &info) || !S_ISREG(info.st_mode)) return false;
+        char expected[KEY_LENGTH * 2], source[KEY_LENGTH * 2];
+        size_t length = (size_t)snprintf(expected, sizeof expected,
+            "// command: %s\nexport default api => api.run('%s');\n", retired[i][1], retired[i][1]);
+        size_t read = fread(source, 1, sizeof source, file);
+        rewind(file);
+        return read == length && !memcmp(source, expected, length);
+    }
+    return false;
+}
+
+static bool read_key(struct ShdiConfig *layer, const char *path, const char *relative,
+                     const char *combo, bool user_keys)
 {
     FILE *file = open_text(path, false);
     if (!file)
         return true;
     char first[KEY_LENGTH], second[KEY_LENGTH], code[KEY_LENGTH * 2], expected[KEY_LENGTH * 2];
     bool ok = true;
+    if (user_keys && retired_layout_key(file, path, relative)) goto close;
     if (!fgets(first, sizeof first, file) || strncmp(first, "// command: ", 12)
         || !fgets(second, sizeof second, file))
         goto close;
@@ -331,7 +354,7 @@ close:
 }
 
 static bool scan(struct ShdiConfig *layer, const char *directory, const char *relative,
-                 unsigned depth, unsigned rank)
+                 unsigned depth, unsigned rank, bool user_keys)
 {
     struct dirent **entries;
     int count = scandir(directory, &entries, NULL, alphasort);
@@ -350,7 +373,7 @@ static bool scan(struct ShdiConfig *layer, const char *directory, const char *re
             ok = false;
         else if (written > 0 && (size_t)written < sizeof key && stat(path, &info) == 0) {
             if (S_ISDIR(info.st_mode) && depth < 4)
-                ok = scan(layer, path, key, depth + 1, rank);
+                ok = scan(layer, path, key, depth + 1, rank, user_keys);
             else if (S_ISREG(info.st_mode) && canonical(key, combo)) {
                 const char *extension = strrchr(name, '.');
                 bool executable = (info.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) != 0;
@@ -360,7 +383,7 @@ static bool scan(struct ShdiConfig *layer, const char *directory, const char *re
                          rank == (extension ? 0U : 1U))
                     ok = bind_key(layer, combo, "", "off", NULL, true);
                 else if (!rank && !executable && extension && !strcmp(extension, ".js"))
-                    ok = read_key(layer, path, combo);
+                    ok = read_key(layer, path, key, combo, user_keys);
             }
         }
         free(path);
@@ -371,7 +394,7 @@ static bool scan(struct ShdiConfig *layer, const char *directory, const char *re
     return ok;
 }
 
-static bool scan_keys(struct ShdiConfig *config, const char *prefix, const char *relative)
+static bool scan_keys(struct ShdiConfig *config, const char *prefix, const char *relative, bool user_keys)
 {
     char *directory = relative[0] == '/' ? strdup(relative) : join(prefix, relative);
     if (!directory)
@@ -379,7 +402,7 @@ static bool scan_keys(struct ShdiConfig *config, const char *prefix, const char 
     struct ShdiConfig layer = {0};
     bool ok = true;
     for (unsigned rank = 0; ok && rank < 3; rank++)
-        ok = scan(&layer, directory, "", 0, rank);
+        ok = scan(&layer, directory, "", 0, rank, user_keys);
     free(directory);
     bool merged = merge_layer(config, &layer);
     return ok && merged;
@@ -554,7 +577,7 @@ static bool load_ancestors(struct ShdiConfig *config, const char *cwd, const cha
     char *directory = realpath(cwd, NULL);
     if (!directory)
         return true;
-    bool ok = scan_keys(config, "/.yhwh", keydir);
+    bool ok = scan_keys(config, "/.yhwh", keydir, false);
     if (!strcmp(directory, "/")) {
         free(directory);
         return ok;
@@ -566,7 +589,7 @@ static bool load_ancestors(struct ShdiConfig *config, const char *cwd, const cha
             char *local = join(directory, ".yhwh");
             char *guest = join(directory, ".yhwh-oci");
             bool imported = guest && access(guest, F_OK) == 0;
-            ok = local && guest && (imported || scan_keys(config, local, keydir));
+            ok = local && guest && (imported || scan_keys(config, local, keydir, false));
             free(local);
             free(guest);
             *p = next;
@@ -581,10 +604,10 @@ static bool load_ancestors(struct ShdiConfig *config, const char *cwd, const cha
 static bool load_panels(struct ShdiConfig *config)
 {
     static const char *const panels[][3] = {
-        { "key_terminal_expand", "off", "terminal-expand" },
-        { "key_terminal_collapse", "off", "terminal-collapse" },
-        { "key_files_expand", "off", "files-expand" },
-        { "key_files_collapse", "off", "files-collapse" },
+        { "key_terminal_expand", "ctrl/shift/up", "terminal-expand" },
+        { "key_terminal_collapse", "ctrl/shift/down", "terminal-collapse" },
+        { "key_files_expand", "ctrl/shift/right", "files-expand" },
+        { "key_files_collapse", "ctrl/shift/left", "files-collapse" },
         { "key_terminal_grow", "alt/shift/k", "terminal-grow" },
         { "key_terminal_shrink", "alt/shift/j", "terminal-shrink" },
         { "key_files_grow", "alt/shift/l", "files-grow" },
@@ -604,7 +627,7 @@ static bool load_panels(struct ShdiConfig *config)
 
 static bool load_legacy_keys(struct ShdiConfig *config, const char *cwd, const char *keydir, const char *home)
 {
-    if (keydir[0] == '/') return scan_keys(config, "", keydir);
+    if (keydir[0] == '/') return scan_keys(config, "", keydir, false);
     const char *system = getenv("YHWH_SYSTEM_CONFIG");
     const char *user = getenv("YHWH_CONFIG_HOME");
     const char *prefix = getenv("YHWH_USER_PREFIX");
@@ -614,10 +637,10 @@ static bool load_legacy_keys(struct ShdiConfig *config, const char *cwd, const c
     char *home_prefix = home && *home ? join(home, ".global") : NULL;
     const char *user_dir = user && *user ? user : home_user;
     const char *user_prefix = prefix && *prefix ? prefix : home_prefix;
-    bool ok = scan_keys(config, system && *system ? system : "/etc/yhwh", keydir)
-        && (!user_dir || scan_keys(config, user_dir, keydir))
-        && (!legacy_prefix || (user_dir && !strcmp(user_dir, legacy_prefix)) || scan_keys(config, legacy_prefix, keydir))
-        && (!user_prefix || (user_dir && !strcmp(user_dir, user_prefix)) || scan_keys(config, user_prefix, keydir))
+    bool ok = scan_keys(config, system && *system ? system : "/etc/yhwh", keydir, false)
+        && (!user_dir || scan_keys(config, user_dir, keydir, true))
+        && (!legacy_prefix || (user_dir && !strcmp(user_dir, legacy_prefix)) || scan_keys(config, legacy_prefix, keydir, false))
+        && (!user_prefix || (user_dir && !strcmp(user_dir, user_prefix)) || scan_keys(config, user_prefix, keydir, false))
         && load_ancestors(config, cwd, keydir);
     free(home_user);
     free(legacy_prefix);
@@ -634,7 +657,7 @@ bool shdi_config_load(struct ShdiConfig *config, const char *root, const char *c
     const char *keydir = shdi_config_value(config, "keys_directory");
     ok = ok && bind_key(config, "f10", "", "quit", NULL, false)
         && bind_key(config, "alt/p", "", "palette", NULL, false)
-        && scan_keys(config, root, "etc/keys")
+        && scan_keys(config, root, "etc/keys", false)
         && (!keydir || !*keydir || load_legacy_keys(config, cwd, keydir, home))
         && load_panels(config);
     bool merged = merge_layer(config, &home_bindings);

@@ -35,7 +35,9 @@ const Action commands[] = {
     {"open-file", "Open file"}, {"open-directory", "Open directory"},
     {"new-file", "New file"}, {"new-directory", "New directory"}, {"add-name", "Add name"},
     {"save", "Save file"}, {"save-as", "Save as…"}, {"reload-file", "Reload from disk"},
-    {"toggle-files", "Toggle Files"}, {"expand-files", "Expand or restore Files"},
+    {"toggle-files", "Toggle Files"}, {"cycle-files", "Cycle Files pane"},
+    {"expand-files", "Expand or restore Files"},
+    {"files-expand", "Show or maximize Files"}, {"files-collapse", "Restore or hide Files"},
     {"focus-files", "Focus Files"}, {"focus-editor", "Focus document"},
     {"focus-terminal", "Focus terminal"}, {"focus-next", "Focus next pane"},
     {"focus-previous", "Focus previous pane"}, {"maximize", "Maximize or restore the focused pane"},
@@ -50,6 +52,7 @@ const Action commands[] = {
     {"files-copy", "Copy selected files"}, {"files-cut", "Cut selected files"},
     {"files-paste", "Paste files"}, {"files-trash", "Move selected files to Trash"},
     {"cycle-terminal", "Cycle terminal"}, {"toggle-terminal", "Toggle terminal"},
+    {"terminal-expand", "Show or maximize terminal"}, {"terminal-collapse", "Restore or hide terminal"},
     {"toggle-maximized-terminal", "Toggle maximized terminal"}, {"new-shell", "New shell"},
     {"workspace-shell", "sh · Workspace shell"}, {"terminal", "/dev/tty"},
     {"initial", "Initial"}, {"eternal", "/dev/llm"},
@@ -385,6 +388,44 @@ static void hide_terminal(App *app)
     tab->terminal = false;
     if (tab->expanded == TERMINAL) tab->expanded = NO_PANE;
     if (tab->focus == TERMINAL) restore_focus(app);
+}
+
+static bool pane_step(App *app, const char *action)
+{
+    static const struct {
+        const char *action;
+        Pane pane;
+        int step;
+        bool cycle;
+    } steps[] = {
+        {"cycle-files", FILES, 1, true}, {"cycle-terminal", TERMINAL, 1, true},
+        {"files-expand", FILES, 1, false}, {"files-collapse", FILES, -1, false},
+        {"terminal-expand", TERMINAL, 1, false}, {"terminal-collapse", TERMINAL, -1, false},
+    };
+    for (size_t i = 0; i < sizeof steps / sizeof steps[0]; i++) {
+        if (!equal(action, steps[i].action)) continue;
+        Tab *tab = active(app);
+        Pane pane = steps[i].pane, expanded = tab->expanded;
+        int current = !visible(tab, pane) ? 0 : expanded == pane ? 2 : 1;
+        int next = steps[i].cycle ? (current + 1) % 3 : bounded(current + steps[i].step, 0, 2);
+        if (next == current) return true;
+        if (next == 2 || current == 0) {
+            struct shdi_content *content = active_content(app);
+            if (shdi_content_fullscreen(content)) shdi_content_action(content, "video-exit-fullscreen");
+            focus(app, pane);
+            if (next == 2) tab->expanded = pane;
+            else if (pane == FILES && expanded == TERMINAL) tab->expanded = TERMINAL;
+        } else {
+            if (expanded == pane) tab->expanded = NO_PANE;
+            if (next == 0) {
+                if (pane == FILES) tab->files = false;
+                else tab->terminal = false;
+                if (tab->focus == pane) restore_focus(app);
+            }
+        }
+        return true;
+    }
+    return false;
 }
 
 static void queue_cwd(Tab *tab)
@@ -1163,6 +1204,7 @@ static bool run_action(App *app, const char *id)
     Entry *entry = browser_entry(browser, browser->selection);
     bool focus_was_visible = visible(tab, tab->focus);
     if (!id || equal(id, "off")) return false;
+    if (pane_step(app, id)) return true;
     if (equal(id, "quit") || equal(id, "quit-workspace")) {
         bool unsaved = false;
         for (size_t i = 0; i < app->count; i++) unsaved |= app->tabs[i]->document.modified;
@@ -1206,16 +1248,10 @@ static bool run_action(App *app, const char *id)
             if (tab->expanded == FILES) tab->expanded = NO_PANE;
             if (tab->focus == FILES) restore_focus(app);
         }
-    } else if (equal(id, "expand-files") || equal(id, "files-expand")) {
+    } else if (equal(id, "expand-files")) {
         bool expanded = tab->expanded == FILES;
         focus(app, FILES);
         tab->expanded = expanded ? NO_PANE : FILES;
-    } else if (equal(id, "files-collapse")) {
-        if (tab->expanded == FILES) tab->expanded = NO_PANE;
-        else {
-            tab->files = false;
-            restore_focus(app);
-        }
     } else if (equal(id, "expand-editor")) {
         bool expanded = tab->expanded == DOCUMENT;
         focus(app, DOCUMENT);
@@ -1234,24 +1270,17 @@ static bool run_action(App *app, const char *id)
             tab->terminal = tab->restore_terminal;
         }
         tab->zoomed = !tab->zoomed;
-    } else if (equal(id, "cycle-terminal")) {
-        if (!visible(tab, TERMINAL)) focus(app, TERMINAL);
-        else if (tab->expanded == TERMINAL) hide_terminal(app);
-        else {
-            focus(app, TERMINAL);
-            tab->expanded = TERMINAL;
-        }
     } else if (equal(id, "toggle-terminal")) {
         if (tab->terminal) hide_terminal(app); else focus(app, TERMINAL);
-    } else if (equal(id, "toggle-maximized-terminal") || equal(id, "expand-terminal") || equal(id, "terminal-expand")) {
+    } else if (equal(id, "toggle-maximized-terminal") || equal(id, "expand-terminal")) {
         if (tab->expanded == TERMINAL) {
             if (equal(id, "toggle-maximized-terminal")) hide_terminal(app); else tab->expanded = NO_PANE;
         } else {
             focus(app, TERMINAL);
             tab->expanded = TERMINAL;
         }
-    } else if (equal(id, "terminal-collapse") || equal(id, "terminal-bottom")) {
-        if (tab->expanded == TERMINAL) tab->expanded = NO_PANE; else if (equal(id, "terminal-collapse")) hide_terminal(app);
+    } else if (equal(id, "terminal-bottom")) {
+        if (tab->expanded == TERMINAL) tab->expanded = NO_PANE;
     } else if (equal(id, "files-grow")) adjust_split(app, true, app->resize_cells_x);
     else if (equal(id, "files-shrink")) adjust_split(app, true, -app->resize_cells_x);
     else if (equal(id, "terminal-grow")) adjust_split(app, false, app->resize_cells_y);
@@ -1444,6 +1473,8 @@ static bool run_action(App *app, const char *id)
             message(app, "Shaddai Help",
                 "Files · Editor · Terminal\n"
                 "F6 / Shift+F6   Move focus between panes\n"
+                "Ctrl+F or Ctrl+Shift+E  Cycle Files sizing\n"
+                "Ctrl+Shift or Alt+Shift with arrows steps pane sizes\n"
                 "F3 / F4         Toggle Files or Terminal\n"
                 "Alt+Enter       Expand or restore focused pane\n"
                 "Alt+P           Commands\n"
@@ -2158,6 +2189,7 @@ static bool vim_input(App *app, const Input *input)
             equal(name, "home") || equal(name, "end")) motion = name;
     }
     if (motion) document_move(doc, motion, 1);
+    else if (equal(combo, "ctrl/d")) document_move(doc, "down", bounded(app->editor_rows.h / 2, 1, 80));
     else if (equal(combo, "i") || equal(combo, "a") || equal(combo, "shift/i") || equal(combo, "shift/a")) {
         if (equal(combo, "a")) document_move(doc, "right", 1);
         else if (equal(combo, "shift/i")) document_move(doc, "home", 1);
@@ -2434,10 +2466,6 @@ static void keyboard(App *app, const Input *input)
         shell_input(program ? program : tab_terminal(tab), input);
         return;
     }
-    if (tab->focus == DOCUMENT && view == SHDI_CONTENT_PDF && equal(input->combo, "ctrl/f")) {
-        prompt(app, "Find in PDF", "pdf-find", NULL);
-        return;
-    }
     if (tab->focus == DOCUMENT && view == SHDI_CONTENT_PDF &&
         (equal(input->combo, "n") || equal(input->combo, "shift/n")) &&
         shdi_content_action(content, input->mods & MOD_SHIFT ? "pdf-previous-match" : "pdf-next-match")) return;
@@ -2446,6 +2474,11 @@ static void keyboard(App *app, const Input *input)
     const struct ShdiBinding *binding = *input->combo ? shdi_binding_entry(&tab->config, input->combo, scope) : NULL;
     bool overridden = binding && (binding->from_home || binding->executable);
     if (overridden && binding_run(app, binding, input)) return;
+    if (!overridden && binding && !equal(binding->action, "cycle-terminal") && pane_step(app, binding->action)) return;
+    if (tab->focus == DOCUMENT && view == SHDI_CONTENT_PDF && !binding && equal(input->combo, "slash")) {
+        prompt(app, "Find in PDF", "pdf-find", NULL);
+        return;
+    }
     if (!tab->programs[DOCUMENT] && tab->focus == DOCUMENT && view == SHDI_CONTENT_NONE &&
         tab->document.text && tab->document.view == READING &&
         (equal(input->combo, "escape") || (app->shaddai && equal(input->combo, "q")))) {

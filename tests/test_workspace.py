@@ -132,7 +132,8 @@ def shows(rows, text):
 
 
 def terminal_row(rows):
-    return next((index for index, row in enumerate(rows) if "Terminal ▾" in row), -1)
+    return next((index for index, row in enumerate(rows) if "Terminal ▾" in row
+                 or ("Terminal" in row and "Initial" in row and "/dev/llm" in row)), -1)
 
 
 class WorkspaceKeys(unittest.TestCase):
@@ -316,6 +317,57 @@ class WorkspaceKeys(unittest.TestCase):
         terminal.send(b"\x1b")
         terminal.wait_for(lambda rows: not shows(rows, "Run a shell command"))
         terminal.finish()
+
+    def test_layout_chords_share_three_states_in_both_terminal_clients(self):
+        for launcher in (LAUNCHER, SHADDAI):
+            with self.subTest(launcher=launcher.name):
+                terminal = self.launch("yhwh_shell=bash\nPS1='pane-test> '\n", launcher)
+                (terminal.workspace / "file-list-marker.txt").touch()
+                terminal.send(b"\x1b[15~")  # Reload Files.
+                terminal.wait_for(lambda rows: shows(rows, "file-list-marker.txt"))
+                terminal.send(b"\x1b[B\r")
+                terminal.wait_for(lambda rows: shows(rows, "Ln 1, Col 1"))
+
+                def files_state(files, editor):
+                    return terminal.wait_for(lambda rows: shows(rows, "file-list-marker.txt") == files
+                                             and shows(rows, "/alpha-note.md") == editor)
+
+                terminal.send(b"\x1b[27;6;69~")  # Ctrl+Shift+E (xterm modifyOtherKeys).
+                files_state(True, False)
+                terminal.send(b"\x06")  # Ctrl+F.
+                files_state(False, True)
+                terminal.send(b"\x06")
+                files_state(True, True)
+                terminal.send(b"\x1b[1;4C")  # Alt+Shift+Right.
+                files_state(True, False)
+                terminal.send(b"\x1b[1;6D")  # Ctrl+Shift+Left.
+                files_state(True, True)
+                terminal.send(b"\x1b[1;4D")  # Alt+Shift+Left.
+                files_state(False, True)
+                terminal.send(b"\x1b[1;6C")  # Ctrl+Shift+Right.
+                files_state(True, True)
+
+                terminal.send(b"\x1b[1;6A")  # Ctrl+Shift+Up.
+                split = terminal_row(terminal.wait_for(lambda rows: terminal_row(rows) > 4))
+                terminal.send(b"layout_marker=kept\r")
+                terminal.send(b"\x1b[1;4A")  # Alt+Shift+Up.
+                terminal.wait_for(lambda rows: 0 <= terminal_row(rows) < split)
+                terminal.send(b"\x1b[1;6B")  # Ctrl+Shift+Down.
+                terminal.wait_for(lambda rows: terminal_row(rows) == split)
+                terminal.send(b"\x1b[1;4B")  # Alt+Shift+Down.
+                terminal.wait_for(lambda rows: terminal_row(rows) < 0)
+                terminal.send(b"\x1b[1;4A")
+                terminal.wait_for(lambda rows: terminal_row(rows) == split)
+                terminal.send(b"printf 'pane %s\\n' \"$layout_marker\"\r")
+                def shell_ready(rows):
+                    lines = [row.rstrip(" ┘") for row in rows[terminal_row(rows) + 1:]]
+                    return any(output.endswith("pane kept") and prompt.endswith("pane-test>")
+                               for output, prompt in zip(lines, lines[1:]))
+
+                terminal.wait_for(shell_ready)
+                terminal.send(b"\x04")  # Ctrl+D reaches the shell.
+                terminal.wait_for(lambda rows: any(row.rstrip(" ┘").endswith("exit") for row in rows))
+                terminal.finish()
 
     def test_open_edit_and_save_an_existing_document(self):
         terminal = self.launch()

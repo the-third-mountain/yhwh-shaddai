@@ -211,7 +211,9 @@ whose shell files you trust. The existing `yhwh_cd` function runs afterward.
 Ctrl+B cycles the terminal through hidden, the tab's last split height, and
 vertically maximized. In Markdown editors, Ctrl+B applies bold formatting.
 Ctrl+Shift+B shows the terminal at full height in the main area. Press it again
-to hide the terminal. Ctrl+Shift+E shows or hides Files independently.
+to hide the terminal. Ctrl+Shift+E and Ctrl+F both cycle Files through hidden,
+the tab's small left pane, and maximized. Ctrl+D reaches Vim and other terminal
+programs. Use `/` to search a PDF.
 Ctrl+Shift+F hides both panes to expand the focus area. Press it again to restore
 their prior visibility and sizes, including a maximized terminal. These
 shortcuts work in app tabs, external application tabs in Binnamon and QDE,
@@ -241,6 +243,8 @@ Reopening starts a new shell, since the closed shell process has exited.
 | Move left, down, up, right in the current pane | Ctrl+H/J/K/L |
 | Move focus left, down, up, right | Alt+H/J/K/L |
 | Move the divider left, down, up, right | Alt+Shift+H/J/K/L |
+| Show or maximize Files / restore or hide Files | Ctrl+Shift or Alt+Shift with Right / Left |
+| Show or maximize terminal vertically / restore or hide terminal | Ctrl+Shift or Alt+Shift with Up / Down |
 | Focus Editor, Files, Terminal | Ctrl+Alt+1/2/3 |
 | Cycle Files, Shell, and main pane | F6 / Shift+F6 or Ctrl+F6 / Ctrl+Shift+F6 |
 | Maximize or restore the focused pane | Alt+Enter |
@@ -248,8 +252,8 @@ Reopening starts a new shell, since the closed shell process has exited.
 | Go back or forward in folder history | Alt+`[` / Alt+`]` |
 | Visit the parent from Files | Alt+Backspace |
 
-The divider moves with focus and the draft still in place. Ctrl and Alt
-arrows go to the focused control. Shell and agent input also receives
+The divider moves with focus and the draft still in place. Ctrl or Alt
+arrows without Shift go to the focused control. Shell and agent input also receives
 Ctrl+H/J/K/L. Alt+`[` returns one level from a letter, catalog, or inbox.
 Ctrl bindings are literal. A `meta` file can define a separate Command binding
 on macOS.

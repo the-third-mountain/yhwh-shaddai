@@ -44,7 +44,7 @@ yhwh_mouse_sensitivity=175
 yhwh_editor_mode=vim
 yhwh_keys+=(
   'ctrl/alt/k hotkeys'
-  'ctrl/shift/e toggle-files'
+  'ctrl/shift/e cycle-files'
   'alt/up parent files'
 )
 ```
