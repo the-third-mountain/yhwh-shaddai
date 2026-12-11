@@ -223,6 +223,72 @@ class WorkspaceKeys(unittest.TestCase):
         self.assertTrue(shows(rows, "third-marker.txt"))
         terminal.finish()
 
+    def test_nemo_navigation_and_directory_history_in_each_files_tab(self):
+        for launcher in (LAUNCHER, SHADDAI):
+            with self.subTest(launcher=launcher.name):
+                terminal = self.launch(launcher=launcher)
+                first = terminal.workspace / "first"
+                second = first / "second"
+                third = second / "third"
+                third.mkdir(parents=True)
+                (first / "first-marker.txt").touch()
+                (second / "second-marker.txt").touch()
+                (third / "third-marker.txt").touch()
+                (terminal.workspace.parent / "home" / "home-marker.txt").touch()
+                terminal.wait_for(lambda rows: any(re.search(r"一\s+十\s+\.\.\s+～\s+＠\s+/", row) for row in rows))
+                terminal.send(b"\x1b[50;7u")  # Ctrl+Alt+2 focuses Files.
+
+                def location(target, marker):
+                    terminal.send(b"\x0c")  # Ctrl+L edits the location.
+                    terminal.wait_for(lambda rows: shows(rows, "Open directory"))
+                    terminal.send(b"\x15" + os.fsencode(target) + b"\r")
+                    terminal.wait_for(lambda rows: shows(rows, marker) and not shows(rows, "Open directory"))
+
+                location(first, "first-marker.txt")
+                terminal.send(b"\x1b[B\x1b[1;3B")  # Select second, Alt+Down enters it.
+                terminal.wait_for(lambda rows: shows(rows, "second-marker.txt"))
+                location(third, "third-marker.txt")
+                terminal.send(b"\x1b[1;3D")  # Alt+Left travels to second.
+                terminal.wait_for(lambda rows: shows(rows, "second-marker.txt"))
+                terminal.send(b"\x7f")  # Backspace travels to first.
+                terminal.wait_for(lambda rows: shows(rows, "first-marker.txt"))
+                terminal.send(b"\x1b[1;3D")
+                terminal.wait_for(lambda rows: shows(rows, "alpha-note.md"))
+
+                terminal.send(b"\x14\x1b[50;7u\x1b[1;3C")  # New tab has no Forward history.
+                terminal.send(b"\x1b[1;3H")  # Alt+Home opens Home.
+                terminal.wait_for(lambda rows: shows(rows, "home-marker.txt"))
+                terminal.send(b"\x1b[1;3D")
+                terminal.wait_for(lambda rows: shows(rows, "alpha-note.md"))
+                terminal.send(b"\x1b1\x1b[1;3C")  # Return to the first tab and advance.
+                terminal.wait_for(lambda rows: shows(rows, "first-marker.txt"))
+                terminal.send(b"\x1b[1;3C")
+                terminal.wait_for(lambda rows: shows(rows, "second-marker.txt"))
+                terminal.send(b"\x1b[1;3A\x1b[1;3C")  # Alt+Up creates a new branch to first.
+                rows = terminal.wait_for(lambda rows: shows(rows, "first-marker.txt"))
+                self.assertFalse(shows(rows, "third-marker.txt"))
+
+                removed = terminal.workspace / "removed"
+                removed.mkdir()
+                removed_marker = removed / "removed-marker.txt"
+                removed_marker.touch()
+                location(removed, "removed-marker.txt")
+                location(second, "second-marker.txt")
+                removed_marker.unlink()
+                removed.rmdir()
+
+                def click_directory_button(glyph):
+                    rows = terminal.wait_for(lambda rows: any("一" in row and "十" in row for row in rows))
+                    row = next(index for index, text in enumerate(rows) if "一" in text and "十" in text)
+                    column = rows[row].index(glyph) + 1
+                    terminal.send(f"\x1b[<0;{column};{row + 1}M\x1b[<0;{column};{row + 1}m".encode())
+
+                click_directory_button("一")
+                terminal.wait_for(lambda rows: shows(rows, "first-marker.txt"))
+                click_directory_button("十")
+                terminal.wait_for(lambda rows: shows(rows, "second-marker.txt"))
+                terminal.finish()
+
     def test_files_rename_in_place_keeps_extension_and_protects_existing_file(self):
         terminal = self.launch()
         source = terminal.workspace / "alpha-note.md"
@@ -244,7 +310,7 @@ class WorkspaceKeys(unittest.TestCase):
                 terminal = self.launch(launcher=launcher)
                 terminal.send(b"\x1b[B")
                 terminal.wait_for(lambda rows: shows(rows, "# Alpha"))
-                terminal.send(b"\x0c")
+                terminal.send(b"\x1b[49;7u\x0c")  # Focus the document before clearing the preview.
                 terminal.wait_for(lambda rows: shows(rows, "$") and not shows(rows, "# Alpha"))
                 terminal.send(b"ls\r\r")
                 terminal.wait_for(lambda rows: shows(rows, "# Alpha") and shows(rows, "Ln 1, Col 1"))

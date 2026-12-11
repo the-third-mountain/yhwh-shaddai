@@ -17,7 +17,7 @@ typedef struct {
 
 typedef struct {
     char *cwd, *anchor, *root;
-    Strings expanded;
+    Strings expanded, back, forward;
     Entry *entries;
     size_t count, capacity, selection, scroll;
     bool hidden, icons;
@@ -44,6 +44,8 @@ bool browser_start(Browser *, const char *);
 void browser_close(Browser *);
 bool browser_read(Browser *);
 bool browser_go(Browser *, const char *);
+bool browser_travel(Browser *, bool forward);
+void browser_remap_history(Browser *, const char *source, const char *destination);
 bool browser_expand(Browser *, size_t, bool);
 Entry *browser_entry(Browser *, size_t);
 bool rename_without_replacing(const char *, const char *);

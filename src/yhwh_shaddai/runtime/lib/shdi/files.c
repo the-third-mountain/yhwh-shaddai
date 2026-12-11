@@ -224,32 +224,79 @@ void browser_close(Browser *browser)
     free(browser->anchor);
     free(browser->root);
     strings_clear(&browser->expanded);
+    strings_clear(&browser->back);
+    strings_clear(&browser->forward);
     free_entries(browser);
 }
 
-bool browser_go(Browser *browser, const char *path)
+static bool move_directory(Browser *browser, const char *path, Strings *return_path)
 {
-    if (!strcmp(browser->cwd, path)) return true;
-    char *next = strdup(path);
-    if (!next)
-        return false;
-    size_t end = strlen(next);
-    while (end > 1 && next[end - 1] == '/')
-        next[--end] = '\0';
+    size_t length = strlen(path);
+    while (length > 1 && path[length - 1] == '/') length--;
+    if (strlen(browser->cwd) == length && !strncmp(browser->cwd, path, length)) return true;
+    char *next = strndup(path, length);
+    if (!next) return false;
     char *previous = browser->cwd;
+    if (!strings_add(return_path, previous)) {
+        free(next);
+        return false;
+    }
     browser->cwd = next;
     char filter[sizeof browser->filter];
     memcpy(filter, browser->filter, sizeof filter);
     browser->filter[0] = '\0';
     if (!browser_read(browser)) {
+        int error = errno;
         browser->cwd = previous;
         memcpy(browser->filter, filter, sizeof filter);
+        free(return_path->items[--return_path->count]);
         free(next);
+        errno = error;
         return false;
     }
     free(previous);
     browser->selection = browser->scroll = 0;
     return true;
+}
+
+bool browser_go(Browser *browser, const char *path)
+{
+    size_t before = browser->back.count;
+    if (!move_directory(browser, path, &browser->back)) return false;
+    if (browser->back.count != before) strings_clear(&browser->forward);
+    return true;
+}
+
+bool browser_travel(Browser *browser, bool forward)
+{
+    Strings *paths = forward ? &browser->forward : &browser->back;
+    Strings *return_path = forward ? &browser->back : &browser->forward;
+    size_t before = return_path->count;
+    while (paths->count) {
+        if (!move_directory(browser, paths->items[paths->count - 1], return_path) &&
+            errno != ENOENT && errno != ENOTDIR) return false;
+        free(paths->items[--paths->count]);
+        if (return_path->count != before) return true;
+    }
+    errno = 0;
+    return false;
+}
+
+void browser_remap_history(Browser *browser, const char *source, const char *destination)
+{
+    Strings *trails[] = {&browser->back, &browser->forward};
+    size_t length = strlen(source);
+    for (size_t trail = 0; trail < sizeof trails / sizeof *trails; ++trail) {
+        Strings *paths = trails[trail];
+        for (size_t i = 0; i < paths->count; ++i) {
+            char *path = paths->items[i], *next;
+            if (!strncmp(path, source, length) && (!path[length] || path[length] == '/') &&
+                asprintf(&next, "%s%s", destination, path + length) >= 0) {
+                free(path);
+                paths->items[i] = next;
+            }
+        }
+    }
 }
 
 static void free_location(LocationChange *entry)

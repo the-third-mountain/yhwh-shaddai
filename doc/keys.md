@@ -249,11 +249,14 @@ Reopening starts a new shell, since the closed shell process has exited.
 | Cycle Files, Shell, and main pane | F6 / Shift+F6 or Ctrl+F6 / Ctrl+Shift+F6 |
 | Maximize or restore the focused pane | Alt+Enter |
 | Edit the Files location | Alt+O |
-| Go back or forward in folder history | Alt+`[` / Alt+`]` |
-| Visit the parent from Files | Alt+Backspace |
+| Back in the current Files tab | Alt+Left or Backspace |
+| Forward in the current Files tab | Alt+Right |
+| Visit the parent from Files | Alt+Up or Alt+Backspace |
+| Enter the selected folder from Files | Alt+Down |
+| Go to the home directory | Alt+Home |
+| Edit the location from Files | Ctrl+L |
 
-The divider moves with focus and the draft still in place. Ctrl or Alt
-arrows without Shift go to the focused control. Shell and agent input also receives
+The divider moves with focus and the draft still in place. Shell and agent input also receives
 Ctrl+H/J/K/L. Alt+`[` returns one level from a letter, catalog, or inbox.
 Ctrl bindings are literal. A `meta` file can define a separate Command binding
 on macOS.

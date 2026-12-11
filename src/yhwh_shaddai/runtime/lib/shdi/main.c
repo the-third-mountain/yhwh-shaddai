@@ -44,7 +44,8 @@ const Action commands[] = {
     {"toggle-focus-area", "Toggle focus area"}, {"location", "Go to location"},
     {"filter", "Filter files"}, {"toggle-hidden", "Show or hide hidden files"},
     {"files-view-icons", "Files: icon view"}, {"files-view-list", "Files: list view"},
-    {"home", "Go to home directory"}, {"previous-directory", "Go to previous directory"},
+    {"home", "Go to home directory"}, {"previous-directory", "Back in Files"},
+    {"next-directory", "Forward in Files"}, {"open-selected-directory", "Open selected directory"},
     {"anchor-directory", "Go to working bookmark"},
     {"undo-interface", "Undo workspace navigation"}, {"redo-interface", "Redo workspace navigation"},
     {"root-directory", "Go to root directory"}, {"anchor-set", "Set working bookmark"},
@@ -449,14 +450,8 @@ static void stop_file_preview(const App *app, Tab *tab)
     tab->preview_scroll = 0;
 }
 
-static bool go_tab(App *app, Tab *tab, const char *path, bool from_shell, bool record)
+static void directory_changed(App *app, Tab *tab, char *before, bool from_shell, bool record)
 {
-    char *before = strdup(tab->browser.cwd);
-    if (!path || !browser_go(&tab->browser, path)) {
-        free(before);
-        app_notice(app, "Could not open directory: %s", path ? path : "");
-        return false;
-    }
     if (before && !equal(before, tab->browser.cwd)) {
         stop_file_preview(app, tab);
         free(tab->previous_directory);
@@ -468,6 +463,17 @@ static bool go_tab(App *app, Tab *tab, const char *path, bool from_shell, bool r
     config_refresh(app, tab);
     if (!from_shell) queue_cwd(tab);
     shdi_content_activity(tab->content, "navigate");
+}
+
+static bool go_tab(App *app, Tab *tab, const char *path, bool from_shell, bool record)
+{
+    char *before = strdup(tab->browser.cwd);
+    if (!path || !browser_go(&tab->browser, path)) {
+        free(before);
+        app_notice(app, "Could not open directory: %s", path ? path : "");
+        return false;
+    }
+    directory_changed(app, tab, before, from_shell, record);
     return true;
 }
 
@@ -1323,11 +1329,20 @@ static bool run_action(App *app, const char *id)
         if (path) go(app, path, false);
         free(path);
         focus(app, FILES);
-    } else if (equal(id, "home") || equal(id, "anchor-directory") || equal(id, "root-directory") ||
-               equal(id, "previous-directory")) {
+    } else if (equal(id, "previous-directory") || equal(id, "next-directory")) {
+        char *before = strdup(browser->cwd);
+        if (browser_travel(browser, equal(id, "next-directory"))) {
+            directory_changed(app, tab, before, false, true);
+            focus(app, FILES);
+        } else {
+            if (errno) app_notice(app, "Could not open directory: %s", strerror(errno));
+            free(before);
+        }
+    } else if (equal(id, "open-selected-directory")) {
+        if (entry && entry->directory) go(app, entry->path, false);
+    } else if (equal(id, "home") || equal(id, "anchor-directory") || equal(id, "root-directory")) {
         const char *path = equal(id, "home") ? getenv("HOME") : equal(id, "anchor-directory") ? browser->anchor
-            : equal(id, "previous-directory") ? tab->previous_directory : browser->root;
-        if (!path) { app_notice(app, "No previous directory"); return true; }
+            : browser->root;
         go(app, path, false);
         focus(app, FILES);
     } else if (equal(id, "anchor-set") || equal(id, "root-set") || equal(id, "anchor-here"))
@@ -1806,6 +1821,7 @@ static void accept_file_rename(App *app)
         return;
     }
     for (size_t i = 0; i < app->count; ++i) {
+        browser_remap_history(&app->tabs[i]->browser, path, target);
         Document *document = &app->tabs[i]->document;
         if (!equal(document->path, path)) continue;
         char *replacement = strdup(target);
@@ -1814,6 +1830,7 @@ static void accept_file_rename(App *app)
             document->path = replacement;
         }
     }
+    if (app->recently_closed) browser_remap_history(&app->recently_closed->browser, path, target);
     Browser *browser = &active(app)->browser;
     browser_read(browser);
     for (size_t i = 0; i < browser->count; ++i)
@@ -2290,10 +2307,7 @@ static bool file_input(App *app, const Input *input, const char *action)
     Entry *entry = browser_entry(browser, browser->selection);
     const char *key = input->name;
     bool shift = input->mods & MOD_SHIFT;
-    if (equal(input->combo, "alt/left")) run_action(app, "files-back");
-    else if (equal(input->combo, "alt/right")) run_action(app, "forward");
-    else if (equal(input->combo, "alt/up")) run_action(app, "parent");
-    else if (equal(key, "up") || equal(input->combo, "k") || equal(action, "move-up")) move_file(app, -file_columns(app), shift);
+    if (equal(key, "up") || equal(input->combo, "k") || equal(action, "move-up")) move_file(app, -file_columns(app), shift);
     else if (equal(key, "down") || equal(input->combo, "j") || equal(action, "move-down")) move_file(app, file_columns(app), shift);
     else if (equal(key, "home")) move_file(app, -(int)browser->selection, shift);
     else if (equal(key, "end")) move_file(app, (int)browser->count, shift);
@@ -2510,7 +2524,7 @@ static void keyboard(App *app, const Input *input)
     }
     bool empty_document = !tab->document.text && (view == SHDI_CONTENT_WELCOME || view == SHDI_CONTENT_NONE);
     bool workspace_enabled = shdi_config_bool(&tab->config, "workspace_shell", true);
-    if (workspace_enabled && !overridden && equal(input->combo, "ctrl/l")) {
+    if (workspace_enabled && !overridden && tab->focus != FILES && equal(input->combo, "ctrl/l")) {
         if (view == SHDI_CONTENT_IMAGE || tab->workspace_preview) {
             workspace_clear_output(app, tab);
             workspace_clear_media(app, tab);

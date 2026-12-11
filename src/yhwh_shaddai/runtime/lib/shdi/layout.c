@@ -483,15 +483,24 @@ static void ribbon(App *app)
     button(app, rail.x, bottom(rail) - 1, rail.w - 1, "etc", muted, "settings", 0);
 }
 
-static void file_directory_buttons(App *app, int start, int end, int row, Ink ink)
+static void file_directory_buttons(App *app, int start, int end, int row, Ink style)
 {
     static const Action buttons[] = {
-        {"parent", ".."}, {"home", "~"}, {"root-directory", "/"},
-        {"previous-directory", "-"}, {"anchor-directory", "@"},
+        {"previous-directory", "一"}, {"next-directory", "十"}, {"parent", ".."},
+        {"home", "～"}, {"anchor-directory", "＠"}, {"root-directory", "/"},
     };
-    for (size_t i = 0; i < sizeof buttons / sizeof *buttons; ++i)
-        start = from_left(app, start, end, row, buttons[i].label, ink, buttons[i].id);
-    from_left(app, start, end, row, "cd", ink, "location");
+    const Browser *browser = &active(app)->browser;
+    const Ink unavailable = ink(app->colors.faint, style.bg, INK_DIM);
+    const size_t count = sizeof buttons / sizeof *buttons;
+    const bool compact = end - start < 23;
+    for (size_t i = 0; i < count; ++i) {
+        bool enabled = i == 0 ? browser->back.count != 0 : i == 1 ? browser->forward.count != 0 : true;
+        int width = screen_width(buttons[i].label) + (compact ? (i + 1 < count) : 2);
+        if (start + width > end) break;
+        start += button(app, start, row, width, buttons[i].label, enabled ? style : unavailable,
+                        enabled ? buttons[i].id : NULL, 0);
+    }
+    from_left(app, start, end, row, "cd", style, "location");
 }
 
 static void files_view_toolbar(App *app)

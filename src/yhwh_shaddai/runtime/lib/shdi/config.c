@@ -625,6 +625,18 @@ static bool load_panels(struct ShdiConfig *config)
     return true;
 }
 
+static bool load_file_navigation(struct ShdiConfig *config)
+{
+    static const char *const keys[][2] = {
+        {"backspace", "previous-directory"}, {"alt/left", "previous-directory"},
+        {"alt/right", "next-directory"}, {"alt/up", "parent"},
+        {"alt/down", "open-selected-directory"}, {"ctrl/l", "location"},
+    };
+    for (size_t i = 0; i < sizeof keys / sizeof keys[0]; ++i)
+        if (!bind_key(config, keys[i][0], "files", keys[i][1], NULL, false)) return false;
+    return true;
+}
+
 static bool load_legacy_keys(struct ShdiConfig *config, const char *cwd, const char *keydir, const char *home)
 {
     if (keydir[0] == '/') return scan_keys(config, "", keydir, false);
@@ -658,6 +670,7 @@ bool shdi_config_load(struct ShdiConfig *config, const char *root, const char *c
     ok = ok && bind_key(config, "f10", "", "quit", NULL, false)
         && bind_key(config, "alt/p", "", "palette", NULL, false)
         && scan_keys(config, root, "etc/keys", false)
+        && load_file_navigation(config)
         && (!keydir || !*keydir || load_legacy_keys(config, cwd, keydir, home))
         && load_panels(config);
     bool merged = merge_layer(config, &home_bindings);
